@@ -1,0 +1,30 @@
+{
+  "name": "hys-kindness",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "build": "npm run build:ecard && npm run build:epay",
+    "build:ecard": "orahako pack plugins/ecard artifacts/kindness.ecard.zip",
+    "build:epay": "orahako pack plugins/epay artifacts/kindness.epay.zip",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run plugins"
+  },
+  "dependencies": {
+    "@orahako/sdk": "0.1.2",
+    "@orahako/academic-sdk": "0.1.2",
+    "@orahako/ui-primitives": "0.1.2",
+    "lucide-react": "^1.17.0",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6",
+    "sonner": "^2.0.7"
+  },
+  "devDependencies": {
+    "@orahako/cli": "0.1.2",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.11"
+  }
+}

@@ -29,4 +29,4 @@ npm run build
 
 ## 源码来源
 
-两个插件移植自 [Orahako 的一卡通与缴费实现](https://github.com/Youwenqwq/ysu-client/tree/06ad4a49d7925ace080585655662faa096d11765/packages/plugins)，遵循仓库内的 GPL v3 许可证。
+kindness314 开发了燕山大学缴费查询与未缴提醒，以及一卡通余额查询，并分别通过 [Orahako PR #15](https://github.com/Youwenqwq/orahako/pull/15) 和 [PR #16](https://github.com/Youwenqwq/orahako/pull/16) 将原始功能合入主仓。Orahako 维护者随后将两个功能整理为燕大功能包中的内置插件，见[整理提交 06ad4a4](https://github.com/Youwenqwq/orahako/commit/06ad4a49d7925ace080585655662faa096d11765)。本仓库由 kindness314 维护，将两个插件独立发布，沿用 GPL v3 许可证。

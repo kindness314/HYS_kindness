@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { defineSchoolProvider, type SchoolProvider } from "@orahako/academic-sdk"
-import type { PluginKeyValueStorage, PluginStorageService } from "@orahako/sdk"
+import { setImmediate as flush } from "node:timers/promises"
 import {
-  MIN_EPAY_CHECK_INTERVAL_MS,
-  runEpayAutoCheck,
-  shouldTriggerEpayCheckOnSession,
-  type EpaySessionTriggerState,
-} from "../src/auto-check"
-import { epaySettingsStore, type EpaySettingsStoreInstance } from "../src/store"
-import type { EpayRecord, EpaySessionStatus } from "../src/types"
+  defineSchoolProvider,
+  type CasSlice,
+  type ProviderRuntimeSnapshot,
+  type SessionSnapshot,
+} from "@orahako/academic-sdk"
+import { createObservableSource, type MutableObservableSource, type PluginKeyValueStorage } from "@orahako/sdk"
+import { createEpayAutoChecker, type EpayAutoChecker } from "../src/auto-check"
+import {
+  createEpayReminderStores, epaySettingsStore, MIN_EPAY_CHECK_INTERVAL_MS, type EpaySettingsStoreInstance,
+} from "../src/store"
+import type { EpayRecord } from "../src/types"
 
 function makeRecord(amountN: number, id = "1"): EpayRecord {
   return {
@@ -27,251 +30,187 @@ function makeRecord(amountN: number, id = "1"): EpayRecord {
   }
 }
 
-function createMemoryStorage(): {
-  readonly map: Map<string, string>
-  readonly service: PluginStorageService
-} {
-  const map = new Map<string, string>()
-  const backend: PluginKeyValueStorage = {
-    getItem: async (key) => map.get(key) ?? null,
-    setItem: async (key, value) => {
-      map.set(key, value)
-    },
-    removeItem: async (key) => {
-      map.delete(key)
-    },
-  }
-  return {
-    map,
-    service: {
-      local: backend,
-      secure: backend,
-    },
-  }
+const cas: CasSlice = {
+  acquireServiceTicket: async (url) => ({ ticket: "test-ticket", redirectUrl: `${url}?ticket=test-ticket` }),
+}
+const school = defineSchoolProvider({
+  id: "ysu", name: "燕山大学", timeZone: "Asia/Shanghai", slices: { cas },
+  async initialize() {}, async reset() {}, async logout() {}, async dispose() {}, async relogin() { return true },
+})
+const readyProvider: ProviderRuntimeSnapshot = {
+  provider: school, status: "ready", schoolId: "ysu", generation: 1, error: null,
+}
+const signedIn: SessionSnapshot = {
+  activeSchoolId: "ysu", username: "student-a", credential: "session-a", isAuthenticated: true,
+  hasHydrated: true, sessionExpired: false, artifacts: {},
 }
 
-describe("runEpayAutoCheck (scoped epaySettingsStore)", () => {
-  const fetchPayments = vi.fn<() => Promise<EpaySessionStatus>>()
-  const getAuth =
-    vi.fn<() => { username: string | null; credential: string | null; isAuthenticated?: boolean }>()
+describe("automatic unpaid-fee checks", () => {
+  const fetchPending = vi.fn<(cas: CasSlice) => Promise<EpayRecord[]>>()
+  const onUnpaid = vi.fn()
+  let session: MutableObservableSource<SessionSnapshot>
+  let provider: MutableObservableSource<ProviderRuntimeSnapshot>
   let store: EpaySettingsStoreInstance
-  let inFlight: Map<string, string | null>
-  let currentNow: number
-  let testProvider: SchoolProvider
+  let checker: EpayAutoChecker
+  let foreground: boolean
+  let now: number
 
   beforeEach(() => {
     vi.resetAllMocks()
-    currentNow = 1_760_000_000_000
-    store = epaySettingsStore.create()
-    inFlight = new Map<string, string | null>()
-    getAuth.mockReturnValue({
-      username: "student-a",
-      credential: "session-a",
-      isAuthenticated: true,
-    })
-    testProvider = defineSchoolProvider({
-      id: "ysu",
-      name: "燕山大学",
-      timeZone: "Asia/Shanghai",
-      slices: {
-        cas: {
-          acquireServiceTicket: async (url) => ({
-            ticket: "ST-TEST",
-            redirectUrl: `${url}?ticket=ST-TEST`,
-          }),
-        },
-      },
-      async initialize() {},
-      async reset() {},
-      async logout() {},
-      async dispose() {},
-      async relogin() {
-        return true
-      },
+    now = 1_760_000_000_000
+    foreground = true
+    session = createObservableSource(signedIn)
+    provider = createObservableSource(readyProvider)
+    const { settings, cooldowns } = createEpayReminderStores(undefined, false, () => now)
+    store = settings
+    checker = createEpayAutoChecker({
+      session, provider, store, cooldowns, client: { fetchPending, reset() {} }, onUnpaid,
+      isForeground: () => foreground,
     })
   })
 
-  const check = () =>
-    runEpayAutoCheck({
-      session: { getSnapshot: getAuth },
-      provider: { getSnapshot: () => ({ provider: testProvider }) },
-      store,
-      fetchPayments,
-      inFlight,
-      now: () => currentNow,
-    })
+  async function resume() {
+    foreground = false
+    await checker.sync()
+    foreground = true
+    await checker.sync()
+  }
 
-  it("does not turn history-only unpaid-looking rows into notifications", async () => {
-    fetchPayments.mockResolvedValue({
-      ready: true,
-      records: [makeRecord(1200)],
-      unpaid: [],
-    })
-    await expect(check()).resolves.toEqual({ hasUnpaid: false, count: 0, total: 0 })
+  it("deduplicates a fresh check and throttles subsequent foreground checks for three hours", async () => {
+    const pending = Promise.withResolvers<EpayRecord[]>()
+    fetchPending.mockReturnValueOnce(pending.promise)
+    const first = checker.sync()
+    session.set({ ...signedIn, artifacts: { irrelevant: "changed" } })
+    await checker.sync()
+    pending.resolve([makeRecord(0.1), makeRecord(0.2, "2")])
+    await first
+
+    expect(onUnpaid).toHaveBeenCalledExactlyOnceWith({ count: 2, total: 0.3 })
+    expect(fetchPending).toHaveBeenCalledExactlyOnceWith(cas)
+    now += MIN_EPAY_CHECK_INTERVAL_MS - 1
+    await resume()
+    expect(fetchPending).toHaveBeenCalledTimes(1)
+
+    now += 1
+    fetchPending.mockResolvedValueOnce([makeRecord(800)])
+    await resume()
+    expect(onUnpaid).toHaveBeenLastCalledWith({ count: 1, total: 800 })
   })
 
-  it("does not notify or consume the interval when the account changes during a request", async () => {
-    const pending = Promise.withResolvers<EpaySessionStatus>()
-    fetchPayments.mockReturnValue(pending.promise)
+  it("consumes the interval only after a successful authoritative result, including an empty list", async () => {
+    fetchPending.mockRejectedValueOnce(new Error("incomplete pending page"))
+    await checker.sync()
+    fetchPending.mockResolvedValueOnce([])
+    await resume()
+    await resume()
 
-    const running = check()
-    getAuth.mockReturnValue({
-      username: "student-b",
-      credential: "session-b",
-      isAuthenticated: true,
-    })
-    pending.resolve({
-      ready: true,
-      records: [makeRecord(1200)],
-      unpaid: [makeRecord(1200)],
-    })
-
-    await expect(running).resolves.toBeNull()
-    expect(store.source.getSnapshot().accountSettings).toEqual({})
+    expect(fetchPending).toHaveBeenCalledTimes(2)
+    expect(onUnpaid).not.toHaveBeenCalled()
   })
 
-  it("does not publish an obsolete session result after the same account logs in again", async () => {
-    const pending = Promise.withResolvers<EpaySessionStatus>()
-    fetchPayments.mockReturnValue(pending.promise)
+  it("keeps the cooldown for each account only within the active plugin instance", async () => {
+    fetchPending.mockResolvedValue([makeRecord(300)])
+    await checker.sync()
+    session.set({ ...signedIn, username: "student-b", credential: "session-b" })
+    await checker.sync()
+    session.set(signedIn)
+    await checker.sync()
 
-    const first = check()
-    getAuth.mockReturnValue({
-      username: "student-a",
-      credential: "new-session",
-      isAuthenticated: true,
-    })
-    fetchPayments.mockResolvedValueOnce({
-      ready: true,
-      records: [makeRecord(50)],
-      unpaid: [makeRecord(50)],
-    })
-    await expect(check()).resolves.toEqual({ hasUnpaid: true, count: 1, total: 50 })
-
-    pending.resolve({
-      ready: true,
-      records: [makeRecord(1200)],
-      unpaid: [makeRecord(1200)],
-    })
-    await expect(first).resolves.toBeNull()
+    expect(fetchPending).toHaveBeenCalledTimes(2)
+    expect(onUnpaid).toHaveBeenCalledTimes(2)
   })
 
-  it("only one overlapping invocation can produce a notification and success starts the 3-hour cooldown", async () => {
-    const pending = Promise.withResolvers<EpaySessionStatus>()
-    fetchPayments.mockReturnValue(pending.promise)
-
-    const first = check()
-    await expect(check()).resolves.toBeNull()
-
-    pending.resolve({
-      ready: true,
-      records: [],
-      unpaid: [makeRecord(0.1, "1"), makeRecord(0.2, "2")],
-    })
-    await expect(first).resolves.toEqual({ hasUnpaid: true, count: 2, total: 0.3 })
-
-    // Still within cooldown
-    currentNow += MIN_EPAY_CHECK_INTERVAL_MS - 1
-    await expect(check()).resolves.toBeNull()
-    expect(fetchPayments).toHaveBeenCalledTimes(1)
-
-    // Cooldown elapsed
-    currentNow += 2
-    fetchPayments.mockResolvedValueOnce({
-      ready: true,
-      records: [],
-      unpaid: [makeRecord(800)],
-    })
-    await expect(check()).resolves.toEqual({ hasUnpaid: true, count: 1, total: 800 })
-    expect(fetchPayments).toHaveBeenCalledTimes(2)
-  })
-
-  it("isolates cooldown timestamps per account", async () => {
-    fetchPayments.mockResolvedValue({
-      ready: true,
-      records: [],
-      unpaid: [makeRecord(300)],
-    })
-    await expect(check()).resolves.toEqual({ hasUnpaid: true, count: 1, total: 300 })
-
-    // Switching to student-b immediately is NOT throttled by student-a's check
-    getAuth.mockReturnValue({
-      username: "student-b",
-      credential: "session-b",
-      isAuthenticated: true,
-    })
-    await expect(check()).resolves.toEqual({ hasUnpaid: true, count: 1, total: 300 })
-    expect(Object.keys(store.source.getSnapshot().accountSettings).sort()).toEqual([
-      "student-a",
-      "student-b",
-    ])
-  })
-
-  it("permits a later attempt after a failed request and respects notifyEnabled=false", async () => {
-    fetchPayments.mockRejectedValueOnce(new Error("unavailable"))
-    await expect(check()).resolves.toBeNull()
-
-    fetchPayments.mockResolvedValueOnce({
-      ready: true,
-      records: [],
-      unpaid: [makeRecord(50)],
-    })
-    await expect(check()).resolves.toEqual({ hasUnpaid: true, count: 1, total: 50 })
-
-    currentNow += MIN_EPAY_CHECK_INTERVAL_MS + 1000
+  it("waits for exact readiness and respects the opt-out", async () => {
     store.actions.setNotifyEnabled(false)
-    await expect(check()).resolves.toBeNull()
-    expect(fetchPayments).toHaveBeenCalledTimes(2)
+    await checker.sync()
+    session.set({ ...signedIn, hasHydrated: false })
+    store.actions.setNotifyEnabled(true)
+    await checker.sync()
+    provider.set({ ...readyProvider, status: "initializing" })
+    session.set(signedIn)
+    await checker.sync()
+    session.set({ ...signedIn, sessionExpired: true })
+    await checker.sync()
+    provider.set(readyProvider)
+    await checker.sync()
+    expect(fetchPending).not.toHaveBeenCalled()
+
+    fetchPending.mockResolvedValueOnce([makeRecord(50)])
+    session.set(signedIn)
+    await checker.sync()
+    expect(onUnpaid).toHaveBeenCalledExactlyOnceWith({ count: 1, total: 50 })
   })
 
-  it("waits for persisted store hydration before deciding whether to query", async () => {
-    const memory = createMemoryStorage()
-    memory.map.set(
-      "epay-settings",
-      JSON.stringify({
-        version: 1,
-        state: {
-          notifyEnabled: false,
-          accountSettings: {},
-        },
-      })
-    )
-    const persistedStore = epaySettingsStore.create(memory.service)
-    expect(persistedStore.hydrated.getSnapshot()).toBe(false)
+  it.each([
+    "account switch", "expired session", "provider replacement", "suspension", "opt-out",
+  ])("discards a request interrupted by %s even when the original state returns", async (interruption) => {
+    const pending = Promise.withResolvers<EpayRecord[]>()
+    fetchPending.mockReturnValueOnce(pending.promise)
+    const stale = checker.sync()
 
-    const result = await runEpayAutoCheck({
-      session: { getSnapshot: getAuth },
-      provider: { getSnapshot: () => ({ provider: testProvider }) },
-      store: persistedStore,
-      inFlight: new Map(),
-      now: () => currentNow,
-    })
+    switch (interruption) {
+      case "account switch":
+        session.set({ ...signedIn, username: "student-b", credential: "session-b" })
+        fetchPending.mockRejectedValueOnce(new Error("unavailable"))
+        break
+      case "expired session":
+        session.set({ ...signedIn, sessionExpired: true })
+        break
+      case "provider replacement":
+        provider.set({ ...readyProvider, status: "initializing", generation: 2 })
+        break
+      case "suspension":
+        foreground = false
+        break
+      case "opt-out":
+        store.actions.setNotifyEnabled(false)
+        break
+    }
+    await checker.sync()
+    session.set(signedIn)
+    provider.set(readyProvider)
+    foreground = true
+    store.actions.setNotifyEnabled(true)
+    fetchPending.mockResolvedValueOnce([makeRecord(50)])
+    await checker.sync()
+    pending.resolve([makeRecord(1200)])
+    await stale
 
-    expect(result).toBeNull()
-    expect(fetchPayments).not.toHaveBeenCalled()
-    persistedStore.dispose()
+    expect(onUnpaid).toHaveBeenCalledExactlyOnceWith({ count: 1, total: 50 })
+  })
+
+  it("discards a result that finishes while hidden before the visibility callback runs", async () => {
+    const pending = Promise.withResolvers<EpayRecord[]>()
+    fetchPending.mockReturnValueOnce(pending.promise)
+    const stale = checker.sync()
+    foreground = false
+    pending.resolve([makeRecord(1200)])
+    await stale
+    expect(onUnpaid).not.toHaveBeenCalled()
+
+    fetchPending.mockResolvedValueOnce([makeRecord(50)])
+    await resume()
+    expect(onUnpaid).toHaveBeenCalledExactlyOnceWith({ count: 1, total: 50 })
   })
 })
 
-describe("shouldTriggerEpayCheckOnSession", () => {
-  const signedIn: EpaySessionTriggerState = {
-    hasHydrated: true,
-    isAuthenticated: true,
-    username: "student-a",
-    credential: "session-a",
-  }
+describe("reminder preference migration", () => {
+  it.each([true, false])("rewrites old storage and keeps notifyEnabled=%s", async (notifyEnabled) => {
+    const legacy = JSON.stringify({
+      version: 1,
+      state: { notifyEnabled, accountSettings: { "10000000": { lastCheckedAt: Date.now() } } },
+    })
+    let stored = legacy
+    const backend: PluginKeyValueStorage = {
+      getItem: async () => stored,
+      setItem: async (_key, value) => { stored = value },
+      removeItem: async () => { stored = "" },
+    }
+    const store = epaySettingsStore.create({ local: backend, secure: backend })
 
-  it("ignores notifications that do not move the relevant session fields", () => {
-    expect(shouldTriggerEpayCheckOnSession(signedIn, { ...signedIn })).toBe(false)
-  })
-
-  it("triggers when hydration, authentication, username or credential becomes ready", () => {
-    expect(shouldTriggerEpayCheckOnSession({ ...signedIn, hasHydrated: false }, signedIn)).toBe(
-      true
-    )
-    expect(shouldTriggerEpayCheckOnSession({ ...signedIn, isAuthenticated: false }, signedIn)).toBe(
-      true
-    )
-    expect(shouldTriggerEpayCheckOnSession({ ...signedIn, username: null }, signedIn)).toBe(true)
-    expect(shouldTriggerEpayCheckOnSession({ ...signedIn, credential: null }, signedIn)).toBe(true)
+    await flush()
+    expect(JSON.parse(stored)).toEqual({ version: 2, state: { notifyEnabled } })
+    expect(store.source.getSnapshot().notifyEnabled).toBe(notifyEnabled)
+    store.dispose()
   })
 })

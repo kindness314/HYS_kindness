@@ -8,6 +8,7 @@ import type { EpaySettingsStoreInstance } from "./store"
 export interface EpayNotificationSettingsInject {
   readonly hooks: {
     readonly provider: ObservableSource<ProviderRuntimeSnapshot>
+    readonly settingsHydrated: ObservableSource<boolean>
   }
 }
 
@@ -22,9 +23,10 @@ export type EpayNotificationSettingsProps = DerivedComponentProps<
 export const EpayNotificationSettings: SlotComponent<EpayNotificationSettingsProps> = (props) => {
   const { t, useStore, actions } = props
   const providerSnap = props.useProvider()
+  const hydrated = props.useSettingsHydrated()
   const notifyEnabled = useStore((s) => s.notifyEnabled)
 
-  if (providerSnap.provider?.id !== "ysu" || !hasSlice(providerSnap.provider, "cas")) {
+  if (!hydrated || providerSnap.provider?.id !== "ysu" || !hasSlice(providerSnap.provider, "cas")) {
     return null
   }
 

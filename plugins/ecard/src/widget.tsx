@@ -88,7 +88,8 @@ export const EcardSummaryWidget: SlotComponent<EcardSummaryWidgetProps> = (props
   const balance = data?.balance ?? null
   const updatedAt = enabled ? ecardQuery.updatedAt : null
   const error = enabled ? ecardQuery.error : null
-  const isStale = enabled && (ecardQuery.isStale || (Boolean(data) && Boolean(error)))
+  const refreshFailed = Boolean(balance && error)
+  const isStale = enabled && ecardQuery.isStale
   const firstLoad = initializing || (!data && loading)
   const updated = updatedAt === null ? null : new Date(updatedAt)
 
@@ -127,10 +128,10 @@ export const EcardSummaryWidget: SlotComponent<EcardSummaryWidgetProps> = (props
         <span data-overview-summary-label="" className="truncate text-xs text-muted-foreground">
           {t("ecard.title")}
         </span>
-        {isStale && (
+        {(isStale || refreshFailed) && (
           <span
             role="status"
-            title={t("ecard.refreshFailed")}
+            title={refreshFailed ? t("ecard.refreshFailed") : undefined}
             className="text-xs text-muted-foreground"
           >
             {t("widget.staleShort")}
@@ -163,12 +164,15 @@ export const EcardSummaryWidget: SlotComponent<EcardSummaryWidgetProps> = (props
         ) : balance ? (
           <>
             <p className="text-2xl font-semibold tabular-nums">¥{balance.balance.toFixed(2)}</p>
-            {isStale && (
-              <p className="text-xs text-destructive" role="status">
-                {t("ecard.refreshFailed")}
+            {(isStale || refreshFailed) && (
+              <p
+                className={cn("text-xs", refreshFailed ? "text-destructive" : "text-muted-foreground")}
+                role="status"
+              >
+                {refreshFailed ? t("ecard.refreshFailed") : t("widget.staleShort")}
               </p>
             )}
-            {isStale && noAuth && <p className="text-xs text-destructive">{t("ecard.noAuth")}</p>}
+            {refreshFailed && noAuth && <p className="text-xs text-destructive">{t("ecard.noAuth")}</p>}
           </>
         ) : (
           <Empty className="items-start p-0 text-start">

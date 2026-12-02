@@ -1,171 +1,128 @@
 import {
   hasSlice,
-  type QuerySnapshot,
+  requireSlice,
+  type ProviderRuntimeSnapshot,
   type SchoolProvider,
   type SessionSnapshot,
 } from "@orahako/academic-sdk"
 import type { ObservableSource } from "@orahako/sdk"
-import type { EpaySettingsStoreInstance } from "./store"
-import type { EpaySessionStatus } from "./types"
-
-/** Minimum interval between automatic unpaid-fee checks per account: 3 hours. */
-export const MIN_EPAY_CHECK_INTERVAL_MS = 3 * 3600 * 1000
+import type { EpayClient } from "./client"
+import type { EpayCooldowns, EpaySettingsStoreInstance } from "./store"
 
 export interface EpayCheckResult {
-  readonly hasUnpaid: boolean
   readonly count: number
   readonly total: number
 }
 
-export interface EpayProviderLookup {
-  getSnapshot(): { readonly provider: SchoolProvider | null }
-}
-
-export interface EpaySessionLookup {
-  getSnapshot(): Pick<SessionSnapshot, "username" | "credential"> & {
-    readonly isAuthenticated?: boolean
-  }
-}
-
-/** Session fields whose readiness or change should schedule an automatic unpaid-fee check. */
-export interface EpaySessionTriggerState {
-  readonly hasHydrated: boolean
-  readonly isAuthenticated: boolean
-  readonly username: string | null
-  readonly credential: string | null
-}
-
-/**
- * Returns true when a session notification changes hydration, authentication, username or
- * credential. Unchanged notifications are ignored; the cooldown and in-flight guards inside
- * `runEpayAutoCheck` remain the deduplication source for repeated requests.
- */
-export function shouldTriggerEpayCheckOnSession(
-  previous: EpaySessionTriggerState,
-  current: EpaySessionTriggerState
-): boolean {
-  return (
-    previous.hasHydrated !== current.hasHydrated ||
-    previous.isAuthenticated !== current.isAuthenticated ||
-    previous.username !== current.username ||
-    previous.credential !== current.credential
-  )
-}
-
 export interface EpayAutoCheckOptions {
-  readonly session: EpaySessionLookup
-  readonly provider: EpayProviderLookup
+  readonly session: Pick<ObservableSource<SessionSnapshot>, "getSnapshot">
+  readonly provider: Pick<ObservableSource<ProviderRuntimeSnapshot>, "getSnapshot">
   readonly store: EpaySettingsStoreInstance
-  readonly epaySource?: ObservableSource<QuerySnapshot<EpaySessionStatus>>
-  readonly fetchPayments?: () => Promise<EpaySessionStatus>
-  readonly inFlight: Map<string, string | null>
-  readonly minIntervalMs?: number
-  readonly now?: () => number
-  readonly isDisposed?: () => boolean
+  readonly cooldowns: EpayCooldowns
+  readonly client: Pick<EpayClient, "fetchPending" | "reset">
+  readonly isForeground: () => boolean
+  readonly onUnpaid: (result: EpayCheckResult) => void
 }
 
-async function ensureStoreHydrated(
-  hydrated: ObservableSource<boolean>,
-  isDisposed?: () => boolean
-): Promise<boolean> {
-  if (isDisposed?.()) return false
-  if (hydrated.getSnapshot()) return true
-  return await new Promise<boolean>((resolve) => {
-    let settled = false
-    const finish = (value: boolean) => {
-      if (settled) return
-      settled = true
-      unsubscribe()
-      resolve(value)
-    }
-    const unsubscribe = hydrated.subscribe(() => {
-      if (isDisposed?.()) {
-        finish(false)
-      } else if (hydrated.getSnapshot()) {
-        finish(true)
-      }
-    })
-    if (isDisposed?.()) {
-      finish(false)
-    } else if (hydrated.getSnapshot()) {
-      finish(true)
-    }
-  })
+export interface EpayAutoChecker {
+  sync(): Promise<void> | undefined
+  dispose(): void
 }
 
-/**
- * Triggers a rate-limited automatic unpaid-fee check against the active school provider's
- * `epay` slice (preferring the shared `ctx.query` source when provided), reading and
- * persisting per-account cooldown timestamps on the plugin's scoped `epaySettingsStore`.
- */
-export async function runEpayAutoCheck(
-  options: EpayAutoCheckOptions
-): Promise<EpayCheckResult | null> {
-  const {
-    session,
-    provider,
-    store,
-    epaySource,
-    fetchPayments,
-    inFlight: checkingAccounts,
-    minIntervalMs = MIN_EPAY_CHECK_INTERVAL_MS,
-    now = Date.now,
-    isDisposed,
-  } = options
+interface CheckTarget {
+  readonly provider: SchoolProvider
+  readonly generation: number
+  readonly username: string
+  readonly credential: string
+}
 
-  if (!store.hydrated.getSnapshot()) {
-    const hydratedOk = await ensureStoreHydrated(store.hydrated, isDisposed)
-    if (!hydratedOk) return null
-  }
-  if (isDisposed?.()) return null
+export function createEpayAutoChecker({
+  session,
+  provider,
+  store,
+  cooldowns,
+  client,
+  isForeground,
+  onUnpaid,
+}: EpayAutoCheckOptions): EpayAutoChecker {
+  let active: CheckTarget | null = null
+  let running: CheckTarget | null = null
+  let disposed = false
 
-  const settings = store.source.getSnapshot()
-  if (!settings.notifyEnabled) return null
-
-  const initialAuth = session.getSnapshot()
-  if (initialAuth.isAuthenticated === false) return null
-  const { username, credential } = initialAuth
-  if (!username || !credential) return null
-
-  if (checkingAccounts.get(username) === credential) return null
-
-  const account = settings.accountSettings[username]
-  const lastCheckedAt = account?.lastCheckedAt ?? 0
-  if (now() - lastCheckedAt < minIntervalMs) return null
-
-  const activeProvider = provider.getSnapshot().provider
-  if (activeProvider?.id !== "ysu" || !hasSlice(activeProvider, "cas")) return null
-  if (!epaySource && !fetchPayments) return null
-
-  checkingAccounts.set(username, credential)
-
-  try {
-    const status = epaySource ? await epaySource.getSnapshot().refresh() : await fetchPayments!()
-    if (isDisposed?.() || !status) return null
-
-    const currentAuth = session.getSnapshot()
+  function readTarget(previous: CheckTarget | null): CheckTarget | null {
     if (
-      provider.getSnapshot().provider !== activeProvider ||
-      currentAuth.isAuthenticated === false ||
-      currentAuth.username !== username ||
-      currentAuth.credential !== credential ||
-      !store.source.getSnapshot().notifyEnabled
+      disposed || !isForeground() ||
+      !store.hydrated.getSnapshot() || !store.source.getSnapshot().notifyEnabled
     ) {
       return null
     }
-
-    const unpaid = status.unpaid
-    store.actions.setLastCheckedAt(username, now())
+    const auth = session.getSnapshot()
+    if (
+      !auth.hasHydrated || !auth.isAuthenticated || auth.sessionExpired ||
+      auth.activeSchoolId !== "ysu" || !auth.username || !auth.credential
+    ) {
+      return null
+    }
+    const snapshot = provider.getSnapshot()
+    if (
+      snapshot.status !== "ready" || snapshot.schoolId !== "ysu" ||
+      snapshot.provider?.id !== "ysu" || !hasSlice(snapshot.provider, "cas")
+    ) {
+      return null
+    }
+    if (
+      previous?.provider === snapshot.provider && previous.generation === snapshot.generation &&
+      previous.username === auth.username && previous.credential === auth.credential
+    ) {
+      return previous
+    }
     return {
-      hasUnpaid: unpaid.length > 0,
-      count: unpaid.length,
-      total: unpaid.reduce((sum, record) => sum + Math.round(record.amountN * 100), 0) / 100,
+      provider: snapshot.provider,
+      generation: snapshot.generation,
+      username: auth.username,
+      credential: auth.credential,
     }
-  } catch {
-    return null
-  } finally {
-    if (checkingAccounts.get(username) === credential) {
-      checkingAccounts.delete(username)
+  }
+
+  async function check(target: CheckTarget): Promise<void> {
+    if (cooldowns.isCoolingDown(target.username)) return
+
+    running = target
+    try {
+      const unpaid = await client.fetchPending(requireSlice(target.provider, "cas"))
+      if (running !== target || readTarget(target) !== target) return
+
+      const result = unpaid.length > 0
+        ? {
+            count: unpaid.length,
+            total: unpaid.reduce((sum, record) => sum + Math.round(record.amountN * 100), 0) / 100,
+          }
+        : null
+      cooldowns.recordSuccess(target.username)
+      if (result) onUnpaid(result)
+    } catch {
+      // An incomplete or failed read can be retried on the next readiness transition.
+    } finally {
+      if (running === target) running = null
     }
+  }
+
+  return {
+    sync() {
+      const next = readTarget(active)
+      if (next === active) return
+      active = next
+      if (running) {
+        running = null
+        client.reset()
+      }
+      if (next) return check(next)
+    },
+    dispose() {
+      disposed = true
+      active = null
+      running = null
+      client.reset()
+    },
   }
 }

@@ -8,6 +8,7 @@ import {
   type QuerySnapshot,
   type SessionSnapshot,
 } from "@orahako/academic-sdk"
+import { mergeEpayRecords } from "./client"
 import type { EpayRecord, EpayRecordStatus, EpaySessionStatus } from "./types"
 import {
   isRouteActive,
@@ -138,11 +139,14 @@ export const EpayPage: SlotComponent<EpayPageProps> = (props) => {
   const isReady = providerSnap.status === "ready"
   const canQuery = canQueryEpay(providerSnap, session)
 
-  const records: readonly EpayRecord[] | null = canQuery ? (epayQuery.data?.records ?? null) : null
-  const unpaid: readonly EpayRecord[] = canQuery ? (epayQuery.data?.unpaid ?? []) : []
   const updatedAt = canQuery && epayQuery.updatedAt !== null ? new Date(epayQuery.updatedAt) : null
   const loading = canQuery && (epayQuery.isLoading || epayQuery.isRefreshing)
   const queryError = canQuery ? epayQuery.error : null
+  const revoked = queryError && "code" in queryError && queryError.code === ProviderErrorCode.AUTH_REQUIRED
+  const snapshotData = canQuery && !revoked ? epayQuery.data : null
+  const data = snapshotData?.pending && snapshotData.history ? snapshotData : null
+  const pending = data?.pending.data
+  const history = data?.history.data
 
   const noAuth =
     isAuthError(queryError) ||
@@ -162,14 +166,19 @@ export const EpayPage: SlotComponent<EpayPageProps> = (props) => {
     }
   }
 
-  const paid = useMemo(
-    () => (records ? records.filter((record) => getRecordStatus(record) === "paid") : []),
-    [records, getRecordStatus]
-  )
+  const paid = useMemo(() => {
+    const records = pending && history
+      ? mergeEpayRecords(pending.records, history.records)
+      : history?.records ?? pending?.records
+    return records?.filter((record) => getRecordStatus(record) === "paid") ?? []
+  }, [pending, history, getRecordStatus])
 
-  const unpaidTotal =
-    unpaid.reduce((sum, record) => sum + Math.round(record.amountN * 100), 0) / 100
-  const unpaidCount = unpaid.length
+  const empty = pending?.records.length === 0 && history?.complete && history.records.length === 0
+  const unpaid = pending?.unpaid
+  const unpaidTotal = (unpaid?.reduce((sum, record) => sum + Math.round(record.amountN * 100), 0) ?? 0) / 100
+  const pendingError = data?.pending.error
+  const historyError = data?.history.error
+  const historyIncomplete = history?.complete === false
 
   if (session.hasHydrated && !session.username) {
     return (
@@ -186,7 +195,7 @@ export const EpayPage: SlotComponent<EpayPageProps> = (props) => {
     )
   }
 
-  if (noAuth && !records) {
+  if (noAuth && !data) {
     return (
       <div>
         <Empty>
@@ -204,7 +213,7 @@ export const EpayPage: SlotComponent<EpayPageProps> = (props) => {
     )
   }
 
-  if (!session.hasHydrated || !isReady || (!records && loading)) {
+  if (!session.hasHydrated || !isReady || (!data && loading)) {
     return (
       <div className="flex flex-col gap-4">
         <Skeleton className="h-24 w-full" />
@@ -214,7 +223,7 @@ export const EpayPage: SlotComponent<EpayPageProps> = (props) => {
     )
   }
 
-  if (!records) {
+  if (!data) {
     return (
       <div>
         <Empty>
@@ -264,8 +273,16 @@ export const EpayPage: SlotComponent<EpayPageProps> = (props) => {
         </Alert>
       )}
 
-      {unpaidCount > 0 ? (
-        <SettingsSection title={feeSectionTitle(t("epay.unpaidTitle"), t("epay.recordCount", { count: unpaidCount }))}>
+      {pendingError ? (
+        <SettingsSection title={t("epay.unpaidTitle")}>
+          <Alert variant="destructive">
+            <AlertDescription>
+              {t(isAuthError(pendingError) ? "epay.ssoUnavailable" : "epay.pendingUnavailable")}
+            </AlertDescription>
+          </Alert>
+        </SettingsSection>
+      ) : unpaid?.length ? (
+        <SettingsSection title={feeSectionTitle(t("epay.unpaidTitle"), t("epay.recordCount", { count: unpaid.length }))}>
           <GroupedList inset="edge">
             {unpaid.map((item, idx) => (
               <div key={`${item.id}-${idx}`} className="flex items-baseline justify-between gap-3 px-4 py-3.5">
@@ -287,13 +304,26 @@ export const EpayPage: SlotComponent<EpayPageProps> = (props) => {
             </div>
           </GroupedList>
         </SettingsSection>
-      ) : records.length > 0 ? (
+      ) : pending && !empty ? (
         <p className="px-1 text-sm font-medium text-foreground">{t("epay.allPaid")}</p>
       ) : null}
 
-      {paid.length > 0 && (
-        <SettingsSection title={feeSectionTitle(t("epay.paidTitle"), t("epay.recordCount", { count: paid.length }))}>
-          <GroupedList inset="edge">
+      {(paid.length > 0 || historyError || historyIncomplete) && (
+        <SettingsSection title={history?.complete && paid.length > 0
+          ? feeSectionTitle(t("epay.paidTitle"), t("epay.recordCount", { count: paid.length }))
+          : t("epay.paidTitle")}>
+          {historyError ? (
+            <Alert variant="destructive">
+              <AlertDescription>
+                {t(isAuthError(historyError) ? "epay.ssoUnavailable" : "epay.historyUnavailable")}
+              </AlertDescription>
+            </Alert>
+          ) : historyIncomplete ? (
+            <Alert>
+              <AlertDescription>{t("epay.historyIncomplete")}</AlertDescription>
+            </Alert>
+          ) : null}
+          {paid.length > 0 && <GroupedList inset="edge">
             {paid.map((item, idx) => (
               <div
                 key={`${item.id}-${idx}`}
@@ -305,11 +335,11 @@ export const EpayPage: SlotComponent<EpayPageProps> = (props) => {
                 </span>
               </div>
             ))}
-          </GroupedList>
+          </GroupedList>}
         </SettingsSection>
       )}
 
-      {records.length === 0 && (
+      {empty && (
         <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon">

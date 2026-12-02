@@ -3,13 +3,7 @@ import { toast } from "sonner"
 import manifest from "../manifest.json"
 import { hasSlice, requireSlice } from "@orahako/academic-sdk"
 import { definePlugin, validatePluginManifest } from "@orahako/sdk"
-import {
-  runEpayAutoCheck,
-  shouldTriggerEpayCheckOnSession,
-  type EpayAutoCheckOptions,
-  type EpayCheckResult,
-  type EpaySessionTriggerState,
-} from "./auto-check"
+import { createEpayAutoChecker, type EpayAutoCheckOptions, type EpayCheckResult } from "./auto-check"
 import { createEpayClient, toRecordStatus } from "./client"
 import { epayDictionary, type EpayDictionary } from "./dictionary"
 import {
@@ -26,8 +20,7 @@ import {
 } from "./settings"
 import "./slots"
 import {
-  epaySettingsStore,
-  type EpayAccountSetting,
+  createEpayReminderStores,
   type EpaySettingsState,
   type EpaySettingsStoreInstance,
 } from "./store"
@@ -35,9 +28,30 @@ import type { EpayRecord, EpayRecordStatus, EpaySessionStatus } from "./types"
 
 const epayManifest = validatePluginManifest(manifest)
 export const EPAY_PLUGIN_ID = epayManifest.id
+const EPAY_QUERY_FEATURE = `${EPAY_PLUGIN_ID}.v2`
+
+interface AppState {
+  readonly isActive: boolean
+}
+
+interface AppStateListener {
+  remove(): Promise<void>
+}
+
+interface CapacitorApp {
+  getState(): Promise<AppState>
+  addListener(event: "appStateChange", listener: (state: AppState) => void): Promise<AppStateListener>
+}
+
+interface CapacitorWindow extends Window {
+  readonly Capacitor?: {
+    getPlatform(): string
+    isNativePlatform(): boolean
+    readonly Plugins?: { readonly App?: CapacitorApp }
+  }
+}
 
 export type {
-  EpayAccountSetting,
   EpayAutoCheckOptions,
   EpayCheckResult,
   EpayDictionary,
@@ -62,14 +76,16 @@ export const epayPlugin = definePlugin({
     const translate = i18n.translator(epayDictionary)
 
     let disposed = false
-    const unregisterPolicy = query.registerPolicy(EPAY_PLUGIN_ID, { ttl: 60 * 60 * 1000, persist: false })
+    const capacitor = typeof window === "undefined" ? undefined : (window as CapacitorWindow).Capacitor
+    const native = capacitor?.isNativePlatform() === true
+    const android = native && capacitor?.getPlatform() === "android"
+    const unregisterPolicy = query.registerPolicy(EPAY_QUERY_FEATURE, { ttl: 60 * 60 * 1000, persist: false })
     ctx.effect(() => unregisterPolicy)
-    const settingsStore = epaySettingsStore.create(storage)
+    const { settings: settingsStore, cooldowns } = createEpayReminderStores(storage, android)
     const epayClient = createEpayClient(session)
-    const inFlight = new Map<string, string | null>()
 
     const epaySource = query.source<EpaySessionStatus, "cas">({
-      feature: EPAY_PLUGIN_ID,
+      feature: EPAY_QUERY_FEATURE,
       slice: "cas",
       enabled: () => {
         const activeProvider = provider.getSnapshot().provider
@@ -150,6 +166,7 @@ export const epayPlugin = definePlugin({
           inject: (): EpayNotificationSettingsInject => ({
             hooks: {
               provider: provider.state,
+              settingsHydrated: settingsStore.hydrated,
             },
           }),
         },
@@ -157,57 +174,62 @@ export const epayPlugin = definePlugin({
       )
     )
 
-    const checkUnpaid = async (): Promise<void> => {
-      const result = await runEpayAutoCheck({
-        session,
-        provider,
-        store: settingsStore,
-        epaySource,
-        inFlight,
-        isDisposed: () => disposed,
-      })
-      if (disposed || !result?.hasUnpaid) return
-      toast.warning(
-        translate("epay.unpaidNotify", {
-          count: result.count,
-          total: result.total.toFixed(2),
-        })
-      )
-    }
+    const documentRef = typeof document === "undefined" ? undefined : document
+    const nativeApp = native ? capacitor?.Plugins?.App : undefined
+    let nativeActive: boolean | undefined = nativeApp ? undefined : true
+    let nativeListener: AppStateListener | undefined
 
-    const readSessionTrigger = (): EpaySessionTriggerState => {
-      const current = session.getSnapshot()
-      return {
-        hasHydrated: current.hasHydrated,
-        isAuthenticated: current.isAuthenticated,
-        username: current.username,
-        credential: current.credential,
-      }
-    }
-
-    let previousSessionTrigger = readSessionTrigger()
-
-    const unsubSession = session.state.subscribe(() => {
-      if (disposed) return
-      const current = readSessionTrigger()
-      const shouldCheck = shouldTriggerEpayCheckOnSession(previousSessionTrigger, current)
-      previousSessionTrigger = current
-      if (!shouldCheck) return
-      void checkUnpaid()
+    const reminder = createEpayAutoChecker({
+      session,
+      provider,
+      store: settingsStore,
+      cooldowns,
+      client: createEpayClient(session),
+      isForeground: () => documentRef?.visibilityState === "visible" && nativeActive === true,
+      onUnpaid: ({ count, total }) => {
+        toast.warning(translate("epay.unpaidNotify", { count, total: total.toFixed(2) }))
+      },
     })
+    const sync = () => { void reminder.sync() }
+    const unsubSession = session.state.subscribe(sync)
+    const unsubProvider = provider.state.subscribe(sync)
+    const unsubHydration = settingsStore.hydrated.subscribe(sync)
+    const unsubSettings = settingsStore.source.subscribe(sync)
+    documentRef?.addEventListener("visibilitychange", sync)
 
-    ctx.on("provider/ready", () => {
-      void checkUnpaid()
-    })
-
-    if (provider.getSnapshot().status === "ready") {
-      void checkUnpaid()
+    if (nativeApp) {
+      void (async () => {
+        try {
+          const listener = await nativeApp.addListener("appStateChange", ({ isActive }) => {
+            if (disposed) return
+            nativeActive = isActive
+            sync()
+          })
+          if (disposed) {
+            await listener.remove()
+            return
+          }
+          nativeListener = listener
+          const { isActive } = await nativeApp.getState()
+          if (disposed || nativeActive !== undefined) return
+          nativeActive = isActive
+          sync()
+        } catch {
+          // Wait for a native state event if the initial state cannot be read.
+        }
+      })()
     }
+    sync()
 
     ctx.effect(() => () => {
       disposed = true
       unsubSession()
-      inFlight.clear()
+      unsubProvider()
+      unsubHydration()
+      unsubSettings()
+      documentRef?.removeEventListener("visibilitychange", sync)
+      void nativeListener?.remove().catch(() => {})
+      reminder.dispose()
       epayClient.reset()
       settingsStore.dispose()
     })

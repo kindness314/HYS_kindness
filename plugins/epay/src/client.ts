@@ -9,13 +9,13 @@ import {
   type CasSlice,
   type CookieJar,
   type SessionService,
+  type SessionSnapshot,
 } from "@orahako/academic-sdk"
-import type { HttpResponse } from "@orahako/sdk"
-import type { EpayRecord, EpayRecordStatus, EpaySessionStatus } from "./types"
+import type { EpayHistory, EpayPending, EpayRecord, EpayRecordStatus, EpaySection, EpaySessionStatus } from "./types"
 
 export const EPAY_BASE_URL = "https://epay.ysu.edu.cn"
+const CAS_ORIGIN = "https://cer.ysu.edu.cn"
 export const EPAY_SERVICE_PATH = "/pay/allPay.html"
-const ALL_PAY_PATH = "/pay/allPay.html"
 const INDEX_PATH = "/pay/index.html"
 const MAX_HTML_LEN = 2 * 1024 * 1024 // 2 MiB
 
@@ -132,6 +132,10 @@ export function toEpayRecords(D: unknown): EpayRecord[] {
       if (index === null || index >= rowItems.length) {
         throw new EpayProtocolError(`missing payment field: ${key}`)
       }
+      const value = rowItems[index]
+      if (value != null && typeof value !== "string" && typeof value !== "number") {
+        throw new EpayProtocolError(`invalid payment field: ${key}`)
+      }
     }
     records.push({
       id,
@@ -175,207 +179,265 @@ export function mergeEpayRecords(...lists: EpayRecord[][]): EpayRecord[] {
 }
 
 export function toUnpaidRecords(pending: EpayRecord[]): EpayRecord[] {
-  return pending.filter(
-    (r) => r.overTime.trim() === "" && r.status.trim() === "1" && r.expired.trim() === "0"
+  const statuses = new Map<string, EpayRecordStatus>()
+  const unpaid: EpayRecord[] = []
+  for (const record of pending) {
+    const status = toRecordStatus(record)
+    const previous = statuses.get(record.id)
+    if (status === "unknown" || (previous && previous !== status)) {
+      throw new EpayProtocolError("pending payment status could not be determined")
+    }
+    if (previous) continue
+    statuses.set(record.id, status)
+    if (status === "unpaid") unpaid.push(record)
+  }
+  return unpaid
+}
+
+function isLoginUrl(url: URL): boolean {
+  if (url.origin === CAS_ORIGIN) {
+    return /^\/authserver\/(?:login(?:[/.]|$)|reAuthCheck(?:\/|$))/i.test(url.pathname)
+  }
+  return url.origin === EPAY_BASE_URL && /^\/(?:(?:pay|authserver)\/)?login(?:[/.]|$)/i.test(url.pathname)
+}
+
+function hasLoginForm(url: URL, text: string): boolean {
+  if (text.length > MAX_HTML_LEN) return false
+  for (const match of text.matchAll(/<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script\s*>|<form(?=\s|>)([^>]*)>/gi)) {
+    const attrs = match[1]
+    if (attrs === undefined) continue
+    for (const attr of attrs.matchAll(/\s([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g)) {
+      const name = attr[1]?.toLowerCase()
+      const value = attr[2] ?? attr[3] ?? attr[4] ?? ""
+      if (name === "id" && value.toLowerCase() === "loginform") return true
+      if (name !== "action") continue
+      let action: URL
+      try {
+        action = new URL(value, url)
+      } catch {
+        continue
+      }
+      if (isLoginUrl(action)) return true
+    }
+  }
+  return false
+}
+
+function isCompletePage(query: Record<string, unknown>, rowCount: number): boolean {
+  const page = query.pageNum
+  if (page !== undefined && page !== 0 && page !== "0") return false
+  const reportedRows = query.rowCount
+  if (reportedRows !== undefined && reportedRows !== rowCount && reportedRows !== String(rowCount)) return false
+  const next = query.hasNextPage
+  if (next !== undefined && next !== false && next !== 0 && next !== "0") return false
+
+  // A reported total that disagrees with the rows leaves completeness uncertain,
+  // even when the next-page flag indicates the end of the results.
+  const total = query.totalCount
+  return total === undefined || total === rowCount || total === String(rowCount)
+}
+
+function paymentError(error: unknown): ProviderError {
+  if (isProviderError(error)) return error
+  if (error instanceof EpayNotLoggedInError) {
+    return new ProviderError(ProviderErrorCode.AUTH_SESSION_EXPIRED, error.message, error, 401)
+  }
+  if (error instanceof EpayProtocolError) {
+    return new ProviderError(ProviderErrorCode.BACKEND_PROTOCOL_ERROR, error.message, error)
+  }
+  return wrapError(error)
+}
+
+async function toSection<T>(request: Promise<T>): Promise<EpaySection<T>> {
+  try {
+    return { data: await request, error: null }
+  } catch (error) {
+    return { data: null, error: paymentError(error) }
+  }
+}
+
+function isAuthFailure(error: Error | null): boolean {
+  return isProviderError(error) && (
+    error.code === ProviderErrorCode.AUTH_REQUIRED || error.code === ProviderErrorCode.AUTH_SESSION_EXPIRED
   )
 }
 
-function isLoginPage(response: HttpResponse, text: string): boolean {
-  const url = new URL(response.url)
-  return (
-    url.hostname !== new URL(EPAY_BASE_URL).hostname ||
-    /\/(?:authserver\/)?login(?:[/.]|$)/i.test(url.pathname) ||
-    /<form\b[^>]*\b(?:id=["']loginForm["']|action=["'][^"']*authserver)/i.test(text) ||
-    /请输入用户名|统一身份认证/.test(text)
-  )
+type RevocationCode = ProviderErrorCode.AUTH_REQUIRED | ProviderErrorCode.AUTH_SESSION_EXPIRED
+
+interface EpayConnection {
+  cas: CasSlice
+  jar: CookieJar
+  account: SessionSnapshot
+  sessionExpired: boolean
+  revoked: RevocationCode | null
+  authorization: Promise<void> | null
+  pending: Promise<EpayPending> | null
+  payments: Promise<EpaySessionStatus> | null
 }
 
 export interface EpayClient {
+  fetchPending(cas: CasSlice): Promise<EpayRecord[]>
   fetchPayments(cas: CasSlice): Promise<EpaySessionStatus>
   reset(): void
 }
 
 export function createEpayClient(
-  session: Pick<SessionService, "getSnapshot" | "createCookieJar" | "fetchWithJar">,
+  session: Pick<SessionService, "getSnapshot" | "subscribe" | "createCookieJar" | "fetchWithJar">,
   timeoutMs = 30_000
 ): EpayClient {
-  let jar: CookieJar = session.createCookieJar()
-  let boundIdentity = ""
-  let authorized = false
-  let inflightAuth: Promise<void> | null = null
-  let inflightStatus: Promise<EpaySessionStatus> | null = null
-
-  function currentIdentity(): string {
-    const snap = session.getSnapshot()
-    return `${snap.activeSchoolId ?? ""}:${snap.username ?? ""}:${snap.credential ?? ""}`
-  }
+  let connection: EpayConnection | null = null
+  let unsubscribe: (() => void) | undefined
 
   function reset(): void {
-    jar = session.createCookieJar()
-    authorized = false
-    inflightAuth = null
-    inflightStatus = null
+    connection = null
+    unsubscribe?.()
+    unsubscribe = undefined
   }
 
-  function syncIdentity(): string {
-    const id = currentIdentity()
-    if (id !== boundIdentity) {
-      boundIdentity = id
-      reset()
+  function observeSession(target: EpayConnection, snapshot: SessionSnapshot): void {
+    if (target !== connection) return
+    const { account } = target
+    if (
+      !snapshot.hasHydrated || !snapshot.isAuthenticated ||
+      snapshot.activeSchoolId !== account.activeSchoolId ||
+      snapshot.username !== account.username || snapshot.credential !== account.credential
+    ) {
+      target.revoked = ProviderErrorCode.AUTH_REQUIRED
+    } else if (snapshot.sessionExpired && !target.sessionExpired) {
+      target.revoked = ProviderErrorCode.AUTH_SESSION_EXPIRED
     }
-    return id
+    target.sessionExpired = snapshot.sessionExpired
+    if (target.revoked) reset()
   }
 
-  function assertSameSession(targetJar: CookieJar, identity: string): void {
-    if (jar !== targetJar || currentIdentity() !== identity) {
-      throw new ProviderError(ProviderErrorCode.AUTH_REQUIRED, "缴费账号已切换", undefined, 401)
+  function assertCurrent(target: EpayConnection): void {
+    observeSession(target, session.getSnapshot())
+    if (connection !== target) {
+      const code = target.revoked ?? ProviderErrorCode.AUTH_REQUIRED
+      const message = code === ProviderErrorCode.AUTH_SESSION_EXPIRED ? "缴费会话已过期" : "缴费账号已切换"
+      throw new ProviderError(code, message, undefined, 401)
     }
   }
 
-  async function ensureAuthorized(
-    cas: CasSlice,
-    targetJar: CookieJar,
-    identity: string
-  ): Promise<void> {
-    assertSameSession(targetJar, identity)
-    if (authorized) return
-    if (inflightAuth) {
-      await inflightAuth
-      assertSameSession(targetJar, identity)
-      return
+  function getConnection(cas: CasSlice): EpayConnection {
+    const account = session.getSnapshot()
+    if (connection) observeSession(connection, account)
+    if (!account.hasHydrated || !account.username || !account.credential || !account.isAuthenticated) {
+      throw new ProviderError(ProviderErrorCode.AUTH_REQUIRED, "请先登录教务", undefined, 401)
     }
+    if (connection?.cas === cas) return connection
+    reset()
+    const target: EpayConnection = {
+      cas, jar: session.createCookieJar(), account, sessionExpired: account.sessionExpired,
+      revoked: null, authorization: null, pending: null, payments: null,
+    }
+    connection = target
+    unsubscribe = session.subscribe(() => observeSession(target, session.getSnapshot()))
+    return target
+  }
 
-    const promise = (async () => {
-      const { redirectUrl } = await cas.acquireServiceTicket(`${EPAY_BASE_URL}${EPAY_SERVICE_PATH}`)
-      assertSameSession(targetJar, identity)
-      let response: HttpResponse
-      try {
-        response = await session.fetchWithJar(targetJar, {
-          method: "GET",
-          url: redirectUrl,
-          redirect: "follow",
-          timeoutMs,
-        })
-      } catch (e) {
-        assertSameSession(targetJar, identity)
-        throw new EpayProtocolError(`epay CAS handshake failed: ${errorMessage(e)}`)
-      }
-      const text = await response.text()
-      assertSameSession(targetJar, identity)
-      if (response.status === 401 || isLoginPage(response, text)) {
-        throw new EpayNotLoggedInError("epay CAS handshake redirected to login page")
-      }
-      if (response.status < 200 || response.status >= 300) {
-        throw new EpayProtocolError(`epay CAS handshake returned HTTP ${response.status}`)
-      }
-      authorized = true
-    })()
-
-    inflightAuth = promise
+  async function requestText(target: EpayConnection, url: string, label: string): Promise<string> {
+    assertCurrent(target)
     try {
-      await promise
-    } finally {
-      if (inflightAuth === promise) inflightAuth = null
-    }
-  }
-
-  async function requestText(
-    targetJar: CookieJar,
-    identity: string,
-    path: string
-  ): Promise<string> {
-    assertSameSession(targetJar, identity)
-    const url = `${EPAY_BASE_URL}${path}`
-    let response: HttpResponse
-    try {
-      response = await session.fetchWithJar(targetJar, {
+      const response = await session.fetchWithJar(target.jar, {
         method: "GET",
         url,
         redirect: "follow",
         timeoutMs,
       })
-    } catch (e) {
-      assertSameSession(targetJar, identity)
-      throw new EpayProtocolError(`request failed for ${url}: ${errorMessage(e)}`)
+      assertCurrent(target)
+      if (response.status === 401) throw new EpayNotLoggedInError(`${label} returned HTTP 401`)
+      const finalUrl = new URL(response.url)
+      if (isLoginUrl(finalUrl)) throw new EpayNotLoggedInError(`${label} redirected to login page`)
+      if (finalUrl.origin !== EPAY_BASE_URL) throw new EpayProtocolError(`${label} redirected to an unexpected origin`)
+      if (response.status < 200 || response.status >= 300) {
+        throw new EpayProtocolError(`${label} returned HTTP ${response.status}`)
+      }
+      const text = await response.text()
+      assertCurrent(target)
+      if (hasLoginForm(finalUrl, text)) throw new EpayNotLoggedInError(`${label} returned a login form`)
+      return text
+    } catch (error) {
+      assertCurrent(target)
+      if (error instanceof EpayProtocolError || isProviderError(error)) throw error
+      throw new EpayProtocolError(`${label} failed: ${errorMessage(error)}`)
     }
-    const text = await response.text()
-    assertSameSession(targetJar, identity)
-    if (response.status === 401 || isLoginPage(response, text)) {
-      throw new EpayNotLoggedInError(`redirected to login page: ${url}`)
-    }
-    if (response.status < 200 || response.status >= 300) {
-      throw new EpayProtocolError(`HTTP ${response.status} from ${url}`)
-    }
-    return text
   }
 
-  async function fetchRecordsFromPage(
-    targetJar: CookieJar,
-    identity: string,
-    path: string
-  ): Promise<EpayRecord[]> {
-    const text = await requestText(targetJar, identity, path)
-    const D = extractDObject(text)
-    const queryResult = asRecord(D?.queryResult)
-    if (!Array.isArray(queryResult.rows)) {
-      throw new EpayProtocolError(`invalid payment response from ${EPAY_BASE_URL}${path}`)
+  function ensureAuthorized(target: EpayConnection): Promise<void> {
+    if (target.authorization) return target.authorization
+    const authorization = (async () => {
+      const { redirectUrl } = await target.cas.acquireServiceTicket(`${EPAY_BASE_URL}${EPAY_SERVICE_PATH}`)
+      await requestText(target, redirectUrl, "epay CAS handshake")
+    })()
+    target.authorization = authorization
+    void authorization.catch(() => {
+      if (target.authorization === authorization) target.authorization = null
+    })
+    return authorization
+  }
+
+  async function fetchRecordsFromPage(target: EpayConnection, path: string): Promise<EpayHistory> {
+    for (let attempt = 0; ; attempt++) {
+      assertCurrent(target)
+      const authorization = ensureAuthorized(target)
+      try {
+        await authorization
+        const text = await requestText(target, `${EPAY_BASE_URL}${path}`, `payment page ${path}`)
+        const data = extractDObject(text)
+        const query = asRecord(data?.queryResult)
+        if (!Array.isArray(query.rows)) {
+          throw new EpayProtocolError(`invalid payment response from ${EPAY_BASE_URL}${path}`)
+        }
+        return { records: toEpayRecords(data), complete: isCompletePage(query, query.rows.length) }
+      } catch (error) {
+        assertCurrent(target)
+        if (!(error instanceof EpayNotLoggedInError)) throw error
+        if (target.authorization === authorization) target.authorization = null
+        if (attempt > 0) throw error
+      }
     }
-    if (queryResult.hasNextPage === true || str(queryResult.hasNextPage) === "1") {
-      throw new EpayProtocolError("payment response contains additional pages")
+  }
+
+  function readPending(target: EpayConnection): Promise<EpayPending> {
+    target.pending ??= fetchRecordsFromPage(target, INDEX_PATH).then(({ records, complete }) => {
+      if (!complete) throw new EpayProtocolError("pending payment records are incomplete")
+      return { records, unpaid: toUnpaidRecords(records) }
+    }).finally(() => {
+      target.pending = null
+    })
+    return target.pending
+  }
+
+  async function fetchPending(cas: CasSlice): Promise<EpayRecord[]> {
+    const target = getConnection(cas)
+    try {
+      return (await readPending(target)).unpaid
+    } catch (error) {
+      throw paymentError(error)
+    } finally {
+      assertCurrent(target)
     }
-    return toEpayRecords(D)
   }
 
   async function fetchPayments(cas: CasSlice): Promise<EpaySessionStatus> {
-    const snap = session.getSnapshot()
-    if (!snap.username || !snap.credential || !snap.isAuthenticated) {
-      throw new ProviderError(ProviderErrorCode.AUTH_REQUIRED, "请先登录教务", undefined, 401)
-    }
-    const identity = syncIdentity()
-    if (inflightStatus) return inflightStatus
-
-    const targetJar = jar
-    const run = async (): Promise<EpaySessionStatus> => {
-      await ensureAuthorized(cas, targetJar, identity)
-      const history = await fetchRecordsFromPage(targetJar, identity, ALL_PAY_PATH)
-      const pending = await fetchRecordsFromPage(targetJar, identity, INDEX_PATH)
-      const records = mergeEpayRecords(pending, history)
-      const unpaid = toUnpaidRecords(mergeEpayRecords(pending))
-      assertSameSession(targetJar, identity)
-      return { ready: true, records, unpaid }
-    }
-
-    const promise = (async () => {
-      try {
-        try {
-          return await run()
-        } catch (e) {
-          assertSameSession(targetJar, identity)
-          if (e instanceof EpayNotLoggedInError) {
-            authorized = false
-            return await run()
-          }
-          throw e
-        }
-      } catch (e) {
-        if (isProviderError(e)) throw e
-        if (e instanceof EpayNotLoggedInError) {
-          throw new ProviderError(ProviderErrorCode.AUTH_SESSION_EXPIRED, e.message, e, 401)
-        }
-        if (e instanceof EpayProtocolError) {
-          throw new ProviderError(ProviderErrorCode.BACKEND_PROTOCOL_ERROR, e.message, e)
-        }
-        throw wrapError(e)
-      }
-    })()
-
-    inflightStatus = promise
+    const target = getConnection(cas)
+    target.payments ??= (async () => {
+      const [pending, history] = await Promise.all([
+        toSection(readPending(target)),
+        toSection(fetchRecordsFromPage(target, EPAY_SERVICE_PATH)),
+      ])
+      if (pending.error && isAuthFailure(pending.error) && isAuthFailure(history.error)) throw pending.error
+      return { pending, history }
+    })().finally(() => {
+      target.payments = null
+    })
     try {
-      return await promise
+      return await target.payments
     } finally {
-      if (inflightStatus === promise) inflightStatus = null
+      assertCurrent(target)
     }
   }
 
-  return { fetchPayments, reset }
+  return { fetchPending, fetchPayments, reset }
 }

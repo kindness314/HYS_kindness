@@ -476,10 +476,10 @@ describe("Android reminder delivery during cooldown persistence", () => {
     dispose()
   })
 
-  it("delivers once when an independent bundle takes over pending delivery", async () => {
+  it("discards the undisplayed result and checks again after a bundle reload", async () => {
     const original = await mount()
     const result = Promise.withResolvers<EpayRecord[]>()
-    fetchPending.mockReturnValueOnce(result.promise)
+    fetchPending.mockReturnValueOnce(result.promise).mockResolvedValueOnce([makeRecord(50)])
     const first = original.checker.sync()
     result.resolve([makeRecord(1200)])
     await Promise.resolve()
@@ -493,8 +493,8 @@ describe("Android reminder delivery during cooldown persistence", () => {
     const resumed = replacement.checker.sync()
     firstWrite.resolve()
     await resumed
-    expect(onUnpaid).toHaveBeenCalledExactlyOnceWith({ count: 1, total: 1200 })
-    expect(fetchPending).toHaveBeenCalledTimes(1)
+    expect(onUnpaid).toHaveBeenCalledExactlyOnceWith({ count: 1, total: 50 })
+    expect(fetchPending).toHaveBeenCalledTimes(2)
 
     await enterBackground(replacement.checker)
     foreground = true
@@ -503,21 +503,19 @@ describe("Android reminder delivery during cooldown persistence", () => {
     const next = await mountFreshBundle()
     await next.checker.sync()
     expect(onUnpaid).toHaveBeenCalledTimes(1)
-    expect(fetchPending).toHaveBeenCalledTimes(1)
+    expect(fetchPending).toHaveBeenCalledTimes(2)
     next.dispose()
     replacement.dispose()
   })
 
-  it("allows only one of two ready bundles to claim a pending reminder", async () => {
+  it("shows only one reminder when two ready bundles query independently", async () => {
     const original = await mount()
     const replacement = await mountFreshBundle()
     const result = Promise.withResolvers<EpayRecord[]>()
-    fetchPending.mockReturnValueOnce(result.promise)
+    fetchPending.mockReturnValue(result.promise)
     const first = original.checker.sync()
-    result.resolve([makeRecord(1200)])
-    await Promise.resolve()
-
     const second = replacement.checker.sync()
+    result.resolve([makeRecord(1200)])
     await flush()
     await enterBackground(replacement.checker)
     foreground = true
@@ -526,7 +524,7 @@ describe("Android reminder delivery during cooldown persistence", () => {
     await Promise.all([first, second])
 
     expect(onUnpaid).toHaveBeenCalledExactlyOnceWith({ count: 1, total: 1200 })
-    expect(fetchPending).toHaveBeenCalledTimes(1)
+    expect(fetchPending).toHaveBeenCalledTimes(2)
     replacement.dispose()
     original.dispose()
   })

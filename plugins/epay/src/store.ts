@@ -9,8 +9,6 @@ export const MIN_EPAY_CHECK_INTERVAL_MS = 3 * 3600 * 1000
 const SETTINGS_KEY = "epay-settings"
 const SETTINGS_VERSION = 3
 const COOLDOWN_KEY = "epay-shown-reminder-cooldowns"
-const LEGACY_PREFERENCE_KEY = "orahako-plugin:orahako.epay:epay-settings"
-const MIGRATION_KEY = "epay-legacy-migrated"
 const coordinatorKey = Symbol.for("orahako.kindness.epay.cooldown-coordinators")
 
 interface CooldownCoordinator {
@@ -98,7 +96,6 @@ export function createEpayReminderStores(
   preferenceBrowser?: Pick<Window, "localStorage">,
 ): EpayReminderStores {
   const preferenceKey = "orahako-plugin:kindness.epay:epay-settings"
-  const migrationKey = `orahako-plugin:kindness.epay:${MIGRATION_KEY}`
   const local = preferenceBrowser ? {
     async getItem() { return preferenceBrowser.localStorage.getItem(preferenceKey) },
     async setItem(_key: string, value: string) { preferenceBrowser.localStorage.setItem(preferenceKey, value) },
@@ -159,8 +156,6 @@ export function createEpayReminderStores(
     if (disposed) return
     const saved = parseRecord(raw)
     const browser = preferenceBrowser?.localStorage
-    const migrateLegacy = browser && browser.getItem(migrationKey) !== "1"
-    const legacy = migrateLegacy ? parseRecord(browser.getItem(LEGACY_PREFERENCE_KEY)) : {}
     if (nativeStorage) {
       await enqueue(async () => {
         if (disposed) return
@@ -178,10 +173,9 @@ export function createEpayReminderStores(
     const currentRaw = browser ? browser.getItem(preferenceKey) : raw
     const current = currentRaw === raw ? saved : parseRecord(currentRaw)
     // Earlier versions could store an enabled default as though the user had opted in.
-    if (current.version === 1 || current.version === 2 || (currentRaw === null && legacy.version === 1)) {
+    if (current.version === 1 || current.version === 2) {
       await backend.setItem(SETTINGS_KEY, encodeSettings(false))
     }
-    if (migrateLegacy && legacy.version === 1) browser.setItem(migrationKey, "1")
     if (disposed) return
     source.set({ notifyEnabled: current.version === SETTINGS_VERSION && readRecord(current.state).notifyEnabled === true })
     hydrated.set(true)

@@ -46,24 +46,21 @@ interface ShownReminder {
   saving: boolean
 }
 
-interface DeliveryState {
-  current: PendingDelivery | null
-  readonly shown: Map<string, ShownReminder>
-}
+// Share only timestamps for already shown reminders while their cooldown is saved.
+const deliveryKey = Symbol.for("orahako.kindness.epay.shown-reminders")
 
-// Android plugin bundles share the delivery slot within the host runtime.
-const deliveryKey = Symbol.for("orahako.kindness.epay.reminder-delivery")
-
-function deliveryState(scope?: object): DeliveryState {
-  if (!scope) return { current: null, shown: new Map() }
-  const realm = globalThis as typeof globalThis & { [deliveryKey]?: WeakMap<object, DeliveryState> }
-  const states = realm[deliveryKey] ??= new WeakMap()
-  let state = states.get(scope)
-  if (!state) {
-    state = { current: null, shown: new Map() }
-    states.set(scope, state)
+function shownReminders(scope?: object): Map<string, ShownReminder> {
+  if (!scope) return new Map()
+  const realm = globalThis as typeof globalThis & {
+    [deliveryKey]?: WeakMap<object, Map<string, ShownReminder>>
   }
-  return state
+  const byScope = realm[deliveryKey] ??= new WeakMap()
+  let shown = byScope.get(scope)
+  if (!shown) {
+    shown = new Map()
+    byScope.set(scope, shown)
+  }
+  return shown
 }
 
 function canRemind(auth: SessionSnapshot): auth is SessionSnapshot & { username: string; credential: string } {
@@ -80,7 +77,8 @@ export function createEpayAutoChecker({
   isForeground,
   onUnpaid,
 }: EpayAutoCheckOptions): EpayAutoChecker {
-  const delivery = deliveryState(cooldowns.deliveryScope)
+  const shownByAccount = shownReminders(cooldowns.deliveryScope)
+  let pendingDelivery: PendingDelivery | null = null
   let active: CheckTarget | null = null
   let running: CheckTarget | null = null
   let disposed = false
@@ -92,7 +90,7 @@ export function createEpayAutoChecker({
 
   // A suspension leaves the result queued while its session, provider and age remain valid.
   function readPendingDelivery(): PendingDelivery | null {
-    const pending = delivery.current
+    const pending = pendingDelivery
     if (!pending) return null
     const age = cooldowns.now() - pending.checkedAt
     const auth = session.getSnapshot()
@@ -102,9 +100,9 @@ export function createEpayAutoChecker({
       !canRemind(auth) || auth.username !== pending.username || auth.credential !== pending.credential ||
       snapshot.schoolId !== "ysu" || snapshot.provider !== pending.provider ||
       snapshot.generation !== pending.generation ||
-      (!disposed && store.hydrated.getSnapshot() && !remindersEnabled())
+      !remindersEnabled()
     ) {
-      delivery.current = null
+      pendingDelivery = null
       return null
     }
     return pending
@@ -145,7 +143,7 @@ export function createEpayAutoChecker({
     shown.saving = true
     try {
       await cooldowns.recordShownReminder(username, shown.checkedAt)
-      delivery.shown.delete(username)
+      shownByAccount.delete(username)
     } catch {
       // Keep the delivery timestamp for the next readiness transition.
     } finally {
@@ -154,31 +152,34 @@ export function createEpayAutoChecker({
   }
 
   function retryDelivery(username: string): Promise<void> | undefined {
-    const shown = delivery.shown.get(username)
+    const shown = shownByAccount.get(username)
     if (!shown) return
     if (shown.saving || cooldowns.now() - shown.checkedAt < MIN_EPAY_CHECK_INTERVAL_MS) {
       return saveDelivery(username, shown)
     }
-    delivery.shown.delete(username)
+    shownByAccount.delete(username)
   }
 
   async function deliver(target: CheckTarget, pending: PendingDelivery): Promise<void> {
     // Let a queued lifecycle transition update readiness before claiming the result.
     await Promise.resolve()
-    if (disposed || delivery.current !== pending) return
+    if (disposed || pendingDelivery !== pending) return
     const queued = readPendingDelivery()
     if (active !== target || readTarget(target) !== target) return
     if (!queued) return check(target, null)
-    delivery.current = null
+    pendingDelivery = null
 
     const { result, username } = pending
+    if (cooldowns.isCoolingDown(username)) return
+    const retry = retryDelivery(username)
+    if (retry) return retry
     if (result) {
       const shown = { checkedAt: cooldowns.now(), saving: true }
-      delivery.shown.set(username, shown)
+      shownByAccount.set(username, shown)
       try {
         onUnpaid(result)
       } catch {
-        delivery.shown.delete(username)
+        shownByAccount.delete(username)
         return
       }
       shown.saving = false
@@ -199,11 +200,6 @@ export function createEpayAutoChecker({
       const unpaid = await client.fetchPending(requireSlice(target.provider, "cas"))
       if (running !== target || readTarget(target) !== target) return
       running = null
-      const queued = readPendingDelivery()
-      if (queued) return deliver(target, queued)
-      if (cooldowns.isCoolingDown(target.username)) return
-      const retry = retryDelivery(target.username)
-      if (retry) return retry
 
       const result = unpaid.length > 0
         ? {
@@ -212,7 +208,7 @@ export function createEpayAutoChecker({
           }
         : null
       const nextDelivery: PendingDelivery = { ...target, checkedAt: cooldowns.now(), result }
-      delivery.current = nextDelivery
+      pendingDelivery = nextDelivery
       await deliver(target, nextDelivery)
     } catch {
       // An incomplete or failed read can be retried on the next readiness transition.
@@ -224,7 +220,7 @@ export function createEpayAutoChecker({
   return {
     sync() {
       if (disposed) return
-      const hadPending = delivery.current !== null
+      const hadPending = pendingDelivery !== null
       const pending = readPendingDelivery()
       const next = readTarget(active)
       if (next === active) {
@@ -239,7 +235,7 @@ export function createEpayAutoChecker({
       if (next) return check(next, pending)
     },
     dispose() {
-      readPendingDelivery()
+      pendingDelivery = null
       disposed = true
       active = null
       running = null

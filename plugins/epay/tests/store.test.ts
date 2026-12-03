@@ -153,7 +153,7 @@ it("reports a failed durable opt-out even when the injected host adapter would r
   settings.dispose()
 })
 
-it.each([false, true])("ignores built-in timestamps and preserves a community opt-in when present (%s)", async (explicitOptIn) => {
+it.each([false, true])("reads only the community preference when built-in data exists (%s)", async (explicitOptIn) => {
   const legacy = JSON.stringify({ version: 1, state: { notifyEnabled: true, accountSettings: {
     recent: { lastCheckedAt: now - 1 },
   } } })
@@ -164,8 +164,8 @@ it.each([false, true])("ignores built-in timestamps and preserves a community op
   await flush()
   expect(first.settings.source.getSnapshot().notifyEnabled).toBe(explicitOptIn)
   expect(first.cooldowns.isCoolingDown("recent")).toBe(false)
-  expect(browser.localStorage.getItem(communityKey)).toBe(preference(explicitOptIn))
-  expect(browser.localStorage.getItem(builtInKey)).toBe(legacy)
+  expect(browser.localStorage.getItem.mock.calls.every(([key]) => key === communityKey)).toBe(true)
+  expect(browser.localStorage.setItem).not.toHaveBeenCalled()
   first.settings.dispose()
 })
 

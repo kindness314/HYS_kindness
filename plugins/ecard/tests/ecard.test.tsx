@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 import { createObservableSource, createTranslator, SimpleCookieJar, type HttpResponse } from "@orahako/sdk"
-import { defineSchoolProvider, type ProviderRuntimeSnapshot, type QuerySnapshot, type SessionService, type SessionSnapshot } from "@orahako/academic-sdk"
+import { defineSchoolProvider, type ProviderRuntimeSnapshot, type QuerySnapshot, type SessionService, type SessionSnapshot, type StudentInfo } from "@orahako/academic-sdk"
 import type * as UiPrimitives from "@orahako/ui-primitives"
 import manifest from "../manifest.json"
 import ecardPlugin from "../src"
@@ -56,6 +56,9 @@ function pageProps(session = account, query: Partial<QuerySnapshot<EcardSessionS
     useProvider: hook<ProviderRuntimeSnapshot>({ provider: school, schoolId: "ysu", status: "ready", error: null, generation: 1 }),
     useEcard: hook<QuerySnapshot<EcardSessionStatus>>({ status: "success", data: { ready: true, balance: card }, error: null,
       isLoading: false, isRefreshing: false, isStale: false, updatedAt: null, refresh: async () => undefined, ...query }),
+    useStudentProfile: hook<QuerySnapshot<StudentInfo>>({ status: "idle", data: undefined, error: null,
+      isLoading: false, isRefreshing: false, isStale: false, updatedAt: null, refresh: async () => undefined }),
+    useAvatarUrl: hook<string | null>(null),
   }
 }
 
@@ -346,5 +349,37 @@ describe("kindness.ecard", () => {
       expect(markup).toContain("Student ID unavailable")
       expect(markup).not.toContain("128.60")
     }
+  })
+
+  it("renders the 1:1 YSU campus card with dynamic student profile and falls back to username", () => {
+    const withProfile = renderToStaticMarkup(
+      <EcardPage
+        {...pageProps()}
+        useStudentProfile={hook<QuerySnapshot<StudentInfo>>({
+          status: "success",
+          data: {
+            name: "林酸橙",
+            studentId: "2024000001",
+            department: "信息科学与工程学院",
+          },
+          error: null,
+          isLoading: false,
+          isRefreshing: false,
+          isStale: false,
+          updatedAt: null,
+          refresh: async () => undefined,
+        })}
+      />
+    )
+    expect(withProfile).toContain('data-ecard-wallet-card=""')
+    expect(withProfile).toContain('data-ecard-balance-card=""')
+    expect(withProfile).toContain('data-ecard-details-card=""')
+    expect(withProfile).toContain("林酸橙")
+    expect(withProfile).toContain("2024000001")
+    expect(withProfile).toContain("信息科学与工程学院")
+
+    const fallback = renderToStaticMarkup(<EcardPage {...pageProps()} />)
+    expect(fallback).toContain('data-ecard-wallet-card=""')
+    expect(fallback).toContain(account.username!)
   })
 })

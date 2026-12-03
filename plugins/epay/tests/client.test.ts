@@ -55,6 +55,94 @@ const protocolError = { code: ProviderErrorCode.BACKEND_PROTOCOL_ERROR }
 const expiredSession = { code: ProviderErrorCode.AUTH_SESSION_EXPIRED, status: 401 }
 
 describe("payment client protocol", () => {
+  it("rejects swapped business pages even when both contain valid empty rows", async () => {
+    const { client, cas } = setup(url => response(url === pendingPath ? historyPath : pendingPath, paymentHtml([])))
+    await expect(client.fetchPending(cas)).rejects.toMatchObject(protocolError)
+    await expect(client.fetchPayments(cas)).rejects.toMatchObject(protocolError)
+  })
+
+  it("surfaces authentication alongside a malformed pending page", async () => {
+    const { client, cas } = setup(url => response(url, "", url === pendingPath ? 200 : 401))
+    await expect(client.fetchPayments(cas)).rejects.toMatchObject(expiredSession)
+  })
+
+  it("reads the pending page after a CAS handoff and ignores URL query and fragment", async () => {
+    const handoff = `https://cer.ysu.edu.cn/authserver/login?service=${encodeURIComponent(historyPath)}`
+    const { client, cas } = setup(url => url === handoff
+      ? response(historyPath, paymentHtml([]))
+      : response(`${url}?view=list#fees`, paymentHtml([pendingRow])))
+    vi.mocked(cas.acquireServiceTicket).mockResolvedValue({ ticket: "test-ticket", redirectUrl: handoff })
+    await expect(client.fetchPending(cas)).resolves.toMatchObject([{ id: "u1" }])
+  })
+
+  it.each([
+    (html: string) => `<!-- ${html} -->`,
+    (html: string) => `<template>${html}</template>`,
+    (html: string) => `<textarea>${html}</textarea>`,
+    (html: string) => `<noscript>${html}</noscript>`,
+    (html: string) => html.replace("<script>", '<script src="/elsewhere.js">'),
+    (html: string) => html.replace("<script>", '<script type="text/plain" type="text/javascript">'),
+    (html: string) => html.replace("<script>", '<script language="vbscript">'),
+    (html: string) => html.replace("<script>", '<script type="text/plain">'),
+    (html: string) => `<script>/* ${html.replace(/<\/?script>/g, "")} */</script>`,
+  ])("reads the active Eterna dataset after inert configuration %#", async (inert) => {
+    const inactive = setup(url => response(url, inert(paymentHtml([pendingRow]))))
+    await expect(inactive.client.fetchPending(inactive.cas)).rejects.toMatchObject(protocolError)
+
+    const empty = paymentHtml([]).replace("var cfg", "var $E")
+    const real = paymentHtml([pendingRow]).replace("var cfg = {", "var $E = { G: { D: {} },")
+    const { client, cas } = setup(url => response(url, `${inert(empty)}${real}`))
+    await expect(client.fetchPending(cas)).resolves.toMatchObject([{ id: "u1", amountN: 1200 }])
+  })
+
+  it.each([
+    (html: string) => html + paymentHtml([]),
+    (html: string) => html.replace("{ D:", "{ D: { queryResult: { rows: [] } }, D:"),
+    (html: string) => html.replace("{ D:", '{ "D": { queryResult: { rows: [] } }, D:'),
+    (html: string) => html.replace('{"queryResult":', '{"queryResult":{"rows":[]},"queryResult":'),
+    (html: string) => html + paymentHtml([]).replace("cfg =", "cfg /* comment */ ="),
+    (html: string) => html.replace("{ D:", '{ ["D"]: {}, D:'),
+    (html: string) => html.replace('"rows":', '"rows":[],"rows":'),
+    (html: string) => html.replace('"id":1', '"id":2,"id":1'),
+    (html: string) => html + paymentHtml([]).replace("var cfg", "window.$E"),
+    (html: string) => html.replace(" };</script>", " } || replacement;</script>"),
+  ])("rejects ambiguous active datasets %#", async (ambiguous) => {
+    const { client, cas } = setup(url => response(url, ambiguous(paymentHtml([pendingRow]))))
+    await expect(client.fetchPending(cas)).rejects.toMatchObject(protocolError)
+  })
+
+  it("allows comments around the Eterna assignment and ignores comparisons", async () => {
+    const html = paymentHtml([pendingRow]).replace("var cfg =", "$E === fallback; var $E /* config */ = /* dataset */")
+    const { client, cas } = setup(url => response(url, html))
+    await expect(client.fetchPending(cas)).resolves.toMatchObject([{ id: "u1" }])
+  })
+
+  it.each([{}, [], true, -3, 1.5, 9007199254740992, "", "u 1", "a\u0000b"])(
+    "rejects invalid payment identifiers (%j)", async (id) => {
+      const { client, cas } = setup(url => response(url, paymentHtml([[id, ...pendingRow.slice(1)]])))
+      await expect(client.fetchPending(cas)).rejects.toMatchObject(protocolError)
+    },
+  )
+
+  it.each(["-", "0", 0, "paid", "2025-02-29", "2025-09-02 25:00:00"])(
+    "rejects malformed completion times (%j)", async (overTime) => {
+      const { client, cas } = setup(url => response(url, paymentHtml([[...pendingRow.slice(0, 5), overTime]])))
+      await expect(client.fetchPending(cas)).rejects.toMatchObject(protocolError)
+    },
+  )
+
+  it("preserves the official completed status and numeric pending IDs", async () => {
+    const paidRow = ["p1", "学费", 500, "1", "0", "2024-02-29 09:08:07"]
+    const { client, cas } = setup(url => response(url, paymentHtml([paidRow, [123, ...pendingRow.slice(1)]])))
+    await expect(client.fetchPending(cas)).resolves.toMatchObject([{ id: "123" }])
+  })
+
+  it("rejects a repeated identifier with a different fee identity", async () => {
+    const otherFee = [pendingRow[0], "学费", ...pendingRow.slice(2)]
+    const { client, cas } = setup(url => response(url, paymentHtml([pendingRow, otherFee])))
+    await expect(client.fetchPending(cas)).rejects.toMatchObject(protocolError)
+  })
+
   it("reads fresh pending fees without fetching history records", async () => {
     const readPage = vi.fn()
       .mockReturnValueOnce(response(pendingPath, paymentHtml([pendingRow], {
@@ -96,6 +184,55 @@ describe("payment client protocol", () => {
     await expect(client.fetchPending(cas)).rejects.toMatchObject(protocolError)
   })
 
+  it.each([[500, 1200], [1200, 500]])("rejects conflicting unpaid amounts %i and %i", async (first, second) => {
+    const rows = [first, second].map(amount => ["u1", "住宿费", amount, "1", "0", ""])
+    const { client, cas } = setup(url => response(url, paymentHtml(url === pendingPath ? rows : [])))
+
+    await expect(client.fetchPending(cas)).rejects.toMatchObject(protocolError)
+    await expect(client.fetchPayments(cas)).resolves.toMatchObject({
+      pending: { data: null, error: protocolError },
+      history: { data: { records: [] }, error: null },
+    })
+  })
+
+  it("counts identical unpaid rows once", async () => {
+    const { client, cas } = setup(url => response(url, paymentHtml([pendingRow, pendingRow])))
+
+    await expect(client.fetchPending(cas)).resolves.toMatchObject([{ id: "u1", amountN: 1200 }])
+  })
+
+  it.each([false, true])("preserves a confirmed pending fee and its independent paid history (partial: %s)", async hasNextPage => {
+    const historicalCopy = [...pendingRow.slice(0, 5), "2025-09-02"]
+    const otherFee = ["p1", "学费", 500, "1", "0", "2025-09-02"]
+    const { client, cas } = setup(url => response(url, url === pendingPath
+      ? paymentHtml([pendingRow])
+      : paymentHtml([historicalCopy, otherFee], { hasNextPage, rowCount: 2, totalCount: hasNextPage ? 3 : 2 })))
+
+    await expect(client.fetchPayments(cas)).resolves.toMatchObject({
+      pending: { data: { unpaid: [{ id: "u1", overTime: "" }] }, error: null },
+      history: { data: { complete: !hasNextPage, records: [{ id: "u1", overTime: "2025-09-02" }, { id: "p1" }] }, error: null },
+    })
+  })
+
+  it("retains unrelated history when a pending fee disagrees with the historical amount", async () => {
+    const historicalCopy = ["u1", "住宿费", 1250, "2", "0", "2025-09-02"]
+    const otherFee = ["p1", "学费", 500, "2", "0", "2025-09-02"]
+    const { client, cas } = setup(url => response(url, url === pendingPath
+      ? paymentHtml([pendingRow])
+      : paymentHtml([historicalCopy, otherFee], { rowCount: 2, totalCount: 2, hasNextPage: false })))
+
+    await expect(client.fetchPayments(cas)).resolves.toMatchObject({
+      pending: { data: { unpaid: [{ id: "u1", amountN: 1200 }] }, error: null },
+      history: { data: { complete: false, records: [{ id: "p1", amountN: 500 }] }, error: null },
+    })
+  })
+
+  it("ignores login forms inside inactive markup", async () => {
+    const html = `<template><form id="loginForm"></form></template>${paymentHtml([pendingRow])}`
+    const { client, cas } = setup(url => response(url, html))
+    await expect(client.fetchPending(cas)).resolves.toMatchObject([{ id: "u1" }])
+  })
+
   it("does not interpret authentication text or escaped form markup in fee names as expiry", async () => {
     const name = '统一身份认证 <form id="loginForm">'
     const body = `<footer>请输入用户名</footer><form action="https://["></form>${paymentHtml([["u1", name, 1200, "1", "0", ""]])}`
@@ -132,6 +269,14 @@ describe("payment client protocol", () => {
 
     await expect(client.fetchPending(cas)).resolves.toMatchObject([{ id: "u1" }])
     expect(cas.acquireServiceTicket).toHaveBeenCalledTimes(2)
+  })
+
+  it("rejects with a protocol error when both payment pages return HTTP 503", async () => {
+    const { client, cas } = setup(url => response(url, "", 503))
+
+    await expect(client.fetchPayments(cas)).rejects.toMatchObject({
+      ...protocolError, message: expect.stringContaining("HTTP 503"),
+    })
   })
 
   it("rejects page queries as expired when both sections require reauthentication", async () => {

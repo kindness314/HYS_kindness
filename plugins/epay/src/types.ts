@@ -23,6 +23,7 @@ export interface EpayPending {
 export interface EpayHistory {
   records: EpayRecord[]
   complete: boolean
+  conflictingIds?: string[]
 }
 
 export type EpaySection<T> = { data: T; error: null } | { data: null; error: Error }

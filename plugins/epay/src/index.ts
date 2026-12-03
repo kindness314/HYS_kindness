@@ -3,13 +3,12 @@ import { toast } from "sonner"
 import manifest from "../manifest.json"
 import { hasSlice, requireSlice } from "@orahako/academic-sdk"
 import { definePlugin, validatePluginManifest } from "@orahako/sdk"
+import { createLastResultQuery } from "../../shared/last-result-query"
 import { createEpayAutoChecker, type EpayAutoCheckOptions, type EpayCheckResult } from "./auto-check"
 import { createEpayClient, toRecordStatus } from "./client"
 import { epayDictionary, type EpayDictionary } from "./dictionary"
 import {
-  EpayHeaderActions,
   EpayPage,
-  type EpayHeaderActionsInject,
   type EpayPageInject,
   type EpayPageProps,
 } from "./page"
@@ -28,7 +27,7 @@ import type { EpayRecord, EpayRecordStatus, EpaySessionStatus } from "./types"
 
 const epayManifest = validatePluginManifest(manifest)
 export const EPAY_PLUGIN_ID = epayManifest.id
-const EPAY_QUERY_FEATURE = `${EPAY_PLUGIN_ID}.v2`
+const EPAY_QUERY_FEATURE = `${EPAY_PLUGIN_ID}.v3`
 
 interface AppState {
   readonly isActive: boolean
@@ -55,7 +54,6 @@ export type {
   EpayAutoCheckOptions,
   EpayCheckResult,
   EpayDictionary,
-  EpayHeaderActionsInject,
   EpayNotificationSettingsInject,
   EpayNotificationSettingsProps,
   EpayPageInject,
@@ -69,9 +67,9 @@ export type {
 
 export const epayPlugin = definePlugin({
   manifest: epayManifest,
-  inject: ["ui", "slots", "router", "i18n", "storage", "provider", "session", "query"] as const,
+  inject: ["ui", "slots", "i18n", "storage", "provider", "session", "query"] as const,
   apply(ctx) {
-    const { ui, slots, router, i18n, storage, provider, session, query } = ctx
+    const { ui, slots, i18n, storage, provider, session, query } = ctx
     i18n.register(epayDictionary)
     const translate = i18n.translator(epayDictionary)
 
@@ -81,10 +79,14 @@ export const epayPlugin = definePlugin({
     const android = native && capacitor?.getPlatform() === "android"
     const unregisterPolicy = query.registerPolicy(EPAY_QUERY_FEATURE, { ttl: 60 * 60 * 1000, persist: false })
     ctx.effect(() => unregisterPolicy)
-    const { settings: settingsStore, cooldowns } = createEpayReminderStores(storage, android)
+    const browser = typeof window !== "undefined" && (window.window === window || "localStorage" in window)
+      ? window : undefined
+    const { settings: settingsStore, cooldowns, retryHydration } = createEpayReminderStores(
+      storage, android, Date.now, android ? session.state : undefined, browser,
+    )
     const epayClient = createEpayClient(session)
 
-    const epaySource = query.source<EpaySessionStatus, "cas">({
+    const epaySource = createLastResultQuery<EpaySessionStatus>(query.source, session.state, provider.state, {
       feature: EPAY_QUERY_FEATURE,
       slice: "cas",
       enabled: () => {
@@ -103,6 +105,11 @@ export const epayPlugin = definePlugin({
 
     const getRecordStatus = (record: EpayRecord): EpayRecordStatus => toRecordStatus(record)
 
+    const pullRefresh = {
+      onRefresh: epaySource.refresh,
+      gesture: globalThis.navigator?.maxTouchPoints !== 0,
+    }
+
     ui.registerPage(
       {
         id: "index",
@@ -111,7 +118,7 @@ export const epayPlugin = definePlugin({
         titleKey: "epay.title",
         capability: "cas",
         dictionary: epayDictionary,
-        pullRefresh: { onRefresh: async () => { await epaySource.getSnapshot().refresh() } },
+        pullRefresh,
         inject: (): EpayPageInject => ({
           hooks: {
             session: session.state,
@@ -135,26 +142,6 @@ export const epayPlugin = definePlugin({
       order: 20,
     })
 
-    slots.inject("shell.header.actions", () =>
-      slots.register(
-        {
-          id: "epay-header-actions",
-          slot: "shell.header.actions",
-          dictionary: epayDictionary,
-          inject: (): EpayHeaderActionsInject => ({
-            hooks: {
-              location: router.current,
-              session: session.state,
-              provider: provider.state,
-              epay: epaySource,
-            },
-            pluginId: EPAY_PLUGIN_ID,
-          }),
-        },
-        EpayHeaderActions
-      )
-    )
-
     slots.inject("settings.notifications.appReminders", () =>
       slots.register(
         {
@@ -168,6 +155,7 @@ export const epayPlugin = definePlugin({
               provider: provider.state,
               settingsHydrated: settingsStore.hydrated,
             },
+            retryHydration,
           }),
         },
         EpayNotificationSettings
@@ -178,6 +166,7 @@ export const epayPlugin = definePlugin({
     const nativeApp = native ? capacitor?.Plugins?.App : undefined
     let nativeActive: boolean | undefined = nativeApp ? undefined : true
     let nativeListener: AppStateListener | undefined
+    const isForeground = () => documentRef?.visibilityState === "visible" && nativeActive === true
 
     const reminder = createEpayAutoChecker({
       session,
@@ -185,40 +174,55 @@ export const epayPlugin = definePlugin({
       store: settingsStore,
       cooldowns,
       client: createEpayClient(session),
-      isForeground: () => documentRef?.visibilityState === "visible" && nativeActive === true,
+      isForeground,
       onUnpaid: ({ count, total }) => {
         toast.warning(translate("epay.unpaidNotify", { count, total: total.toFixed(2) }))
       },
     })
     const sync = () => { void reminder.sync() }
+    const syncForeground = () => {
+      if (isForeground()) retryHydration()
+      sync()
+    }
     const unsubSession = session.state.subscribe(sync)
     const unsubProvider = provider.state.subscribe(sync)
     const unsubHydration = settingsStore.hydrated.subscribe(sync)
     const unsubSettings = settingsStore.source.subscribe(sync)
-    documentRef?.addEventListener("visibilitychange", sync)
-
-    if (nativeApp) {
-      void (async () => {
-        try {
+    let readingNativeState = false
+    async function ensureNativeState() {
+      if (!nativeApp || disposed || readingNativeState || (nativeListener && nativeActive !== undefined)) return
+      readingNativeState = true
+      try {
+        if (!nativeListener) {
           const listener = await nativeApp.addListener("appStateChange", ({ isActive }) => {
             if (disposed) return
             nativeActive = isActive
-            sync()
+            syncForeground()
           })
           if (disposed) {
             await listener.remove()
             return
           }
           nativeListener = listener
+        }
+        if (nativeActive === undefined) {
           const { isActive } = await nativeApp.getState()
           if (disposed || nativeActive !== undefined) return
           nativeActive = isActive
-          sync()
-        } catch {
-          // Wait for a native state event if the initial state cannot be read.
+          syncForeground()
         }
-      })()
+      } catch {
+        // Retry missing registration or initial state on the next visible transition.
+      } finally {
+        readingNativeState = false
+      }
     }
+    const onVisibilityChange = () => {
+      if (documentRef?.visibilityState === "visible") void ensureNativeState()
+      syncForeground()
+    }
+    documentRef?.addEventListener("visibilitychange", onVisibilityChange)
+    void ensureNativeState()
     sync()
 
     ctx.effect(() => () => {
@@ -227,9 +231,10 @@ export const epayPlugin = definePlugin({
       unsubProvider()
       unsubHydration()
       unsubSettings()
-      documentRef?.removeEventListener("visibilitychange", sync)
+      documentRef?.removeEventListener("visibilitychange", onVisibilityChange)
       void nativeListener?.remove().catch(() => {})
       reminder.dispose()
+      epaySource.dispose()
       epayClient.reset()
       settingsStore.dispose()
     })

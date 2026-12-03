@@ -5,8 +5,8 @@
   "license": "GPL-3.0-only",
   "scripts": {
     "build": "npm run build:ecard && npm run build:epay",
-    "build:ecard": "orahako pack plugins/ecard artifacts/kindness.ecard.zip",
-    "build:epay": "orahako pack plugins/epay artifacts/kindness.epay.zip",
+    "build:ecard": "orahako pack plugins/ecard artifacts/1.0.4/kindness.ecard.zip",
+    "build:epay": "orahako pack plugins/epay artifacts/1.0.4/kindness.epay.zip",
     "typecheck": "tsc --noEmit",
     "test": "vitest run plugins"
   },

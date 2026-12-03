@@ -4,11 +4,10 @@ import { defineSchoolProvider, type CasSlice, type QuerySnapshot, type SessionSn
 import { createTranslator, SimpleCookieJar, type CookieJar, type HttpRequest } from "@orahako/sdk"
 import { createEpayClient, toRecordStatus } from "../src/client"
 import { epayDictionary } from "../src/dictionary"
-import { EpayHeaderActions, EpayPage, type EpayPageProps } from "../src/page"
+import { EpayPage, type EpayPageProps } from "../src/page"
 import { EpayNotificationSettings } from "../src/settings"
-import { epaySettingsStore } from "../src/store"
+import { createEpayReminderStores } from "../src/store"
 import type { EpaySessionStatus } from "../src/types"
-import { EPAY_PLUGIN_ID } from "../src"
 
 const account: SessionSnapshot = {
   activeSchoolId: "ysu", username: "student-a", credential: "test-session", hasHydrated: true,
@@ -70,6 +69,29 @@ function clientForPages(pending: string, history: string) {
 }
 
 describe("external payment plugin", () => {
+  it.each([true, false])("deduplicates paid fees from a single successful section (%s)", async pendingWorks => {
+    const row = ["p1", "已缴学费", 50, "2", "0", "2025-09-02"]
+    const valid = paymentHtml([row, row])
+    const { client } = clientForPages(pendingWorks ? valid : "", pendingWorks ? "" : valid)
+    const page = renderToStaticMarkup(<EpayPage {...queryProps(await client.fetchPayments(cas))} />)
+    expect(page.match(/已缴学费/g)).toHaveLength(1)
+  })
+
+  it.each(["initializing", "error", "unavailable", "ready"] as const)("handles provider state %s without an active refresh", async status => {
+    const data = await clientForPages(paymentHtml([]), paymentHtml([])).client.fetchPayments(cas)
+    const props = { ...queryProps(data), useProvider: useSnapshot({ ...useProvider(), provider: null, status }) }
+    const page = renderToStaticMarkup(<EpayPage {...props} />)
+    expect(page).toContain(status === "initializing" ? "skeleton" : status === "ready" ? "不支持缴费查询" : "教务服务暂不可用")
+  })
+
+  it("labels retained results after a failed refresh", async () => {
+    const data = await clientForPages(paymentHtml([["u1", "住宿费", 1200, "1", "0", ""]]), paymentHtml([])).client.fetchPayments(cas)
+    const props = queryProps(data)
+    const snapshot = { ...props.useEpay(), updatedAt: Date.UTC(2026, 5, 1, 12, 30), error: new Error("offline"), isStale: true }
+    const page = renderToStaticMarkup(<EpayPage {...props} useEpay={useSnapshot(snapshot)} />)
+    for (const text of ["住宿费", "上次成功查询", new Date(snapshot.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })]) expect(page).toContain(text)
+  })
+
   it("reads pending fees from the pending page and renders paid history separately", async () => {
     const pending = ["u1", "住宿费", 1200, "1", "0", ""]
     const history = [pending, ["p1", "上年学费", 4800, "2", "0", "2025-09-02"], ["h1", "历史项目", 500, "1", "0", ""]]
@@ -84,15 +106,33 @@ describe("external payment plugin", () => {
     const page = renderToStaticMarkup(<EpayPage {...props} />)
     for (const text of ["住宿费", "上年学费", "1200.00", "待缴合计", "已缴费用", "1 笔"]) expect(page).toContain(text)
     for (const text of ["已支付", "当前无待缴费用", "关闭项目", "过期项目", "历史项目"]) expect(page).not.toContain(text)
-    const header = (route: string) => renderToStaticMarkup(
-      <EpayHeaderActions
-        {...props}
-        pluginId={EPAY_PLUGIN_ID}
-        useLocation={useSnapshot({ route, pathname: "/", search: "", href: "/", params: {} })}
-      />
-    )
-    expect(header("kindness-epay")).toContain("刷新")
-    expect(header("epay")).toBe("")
+    expect(page).not.toContain('aria-label="刷新"')
+  })
+
+  it("displays independently confirmed paid history for the same ID as an outstanding fee", async () => {
+    const pending = paymentHtml([["u1", "住宿费", 1200, "1", "0", ""]])
+    const history = paymentHtml([
+      ["u1", "住宿费", 1200, "2", "0", "2025-09-02"],
+      ["p1", "上年学费", 4800, "2", "0", "2025-09-02"],
+    ], ", pageNum: 0, rowCount: 2, totalCount: 2, hasNextPage: false")
+    const { client } = clientForPages(pending, history)
+    const data = await client.fetchPayments(cas)
+    const page = renderToStaticMarkup(<EpayPage {...queryProps(data)} />)
+
+    expect(page).toMatch(/未缴费用.*住宿费.*待缴合计.*¥1200\.00/)
+    expect(page).toMatch(/已缴费用.*2 笔.*住宿费.*上年学费/)
+    expect(page).not.toContain("缴费历史不完整")
+  })
+
+  it("shows the sum of the displayed fee amounts for fractional input", async () => {
+    const pending = paymentHtml([
+      ["u1", "住宿费", 2.675, "1", "0", ""],
+      ["u2", "书费", 1.25, "1", "0", ""],
+    ])
+    const { client } = clientForPages(pending, paymentHtml([]))
+    const page = renderToStaticMarkup(<EpayPage {...queryProps(await client.fetchPayments(cas))} />)
+
+    expect(page).toMatch(/住宿费.*¥2\.68.*书费.*¥1\.25.*待缴合计.*¥3\.93/)
   })
 
   it("shows loaded history with an incomplete notice while keeping the confirmed pending total", async () => {
@@ -122,6 +162,37 @@ describe("external payment plugin", () => {
     expect(page).not.toContain("查无缴费记录")
   })
 
+  it("shows the confirmed pending total and unrelated paid fees when history has conflicting amounts", async () => {
+    const pending = paymentHtml([
+      ["u1", "住宿费", 1200, "1", "0", ""],
+      ["p1", "上年住宿费", 900, "2", "0", "2025-09-02"],
+    ])
+    const history = paymentHtml([
+      ["u1", "住宿费", 1250, "2", "0", "2025-09-02"],
+      ["p1", "上年住宿费", 950, "2", "0", "2025-09-02"],
+      ["p2", "上年学费", 4800, "2", "0", "2025-09-02"],
+    ], ", rowCount: 3, totalCount: 3, hasNextPage: false")
+    const { client } = clientForPages(pending, history)
+    const page = renderToStaticMarkup(<EpayPage {...queryProps(await client.fetchPayments(cas))} />)
+
+    expect(page).toMatch(/未缴费用.*住宿费.*待缴合计.*¥1200\.00/)
+    expect(page).toMatch(/已缴费用.*缴费历史不完整.*上年学费/)
+    expect(page.match(/住宿费/g)).toHaveLength(1)
+    for (const text of ["1250.00", "900.00", "950.00", "查询缴费历史失败"]) expect(page).not.toContain(text)
+  })
+
+  it.each([
+    [["p1", "上年学费", 4800, "2", "0", "unknown"]],
+    [["p1", "上年学费", 4800, "2", "0", "2025-09-02"], ["p1", "上年学费", 4900, "2", "0", "2025-09-02"]],
+  ])("keeps a confirmed pending total when history is invalid (%j)", async (...history) => {
+    const pending = paymentHtml([["u1", "住宿费", 1200, "1", "0", ""]])
+    const { client } = clientForPages(pending, paymentHtml(history))
+    const page = renderToStaticMarkup(<EpayPage {...queryProps(await client.fetchPayments(cas))} />)
+
+    for (const text of ["住宿费", "1200.00", "待缴合计", "查询缴费历史失败"]) expect(page).toContain(text)
+    expect(page).not.toContain("上年学费")
+  })
+
   it.each([
     paymentHtml([["u1", "住宿费", 1200, "1", "0", ""]], ", hasNextPage: true"),
     paymentHtml([["u1", "住宿费", 1200, "unexpected", "0", ""]]),
@@ -145,6 +216,15 @@ describe("external payment plugin", () => {
     expect(page).not.toContain("查无缴费记录")
   })
 
+  it("labels inherited fee data as stale even without a query error", async () => {
+    const { client } = clientForPages(paymentHtml([["u1", "住宿费", 50, "1", "0", ""]]), paymentHtml([]))
+    const props = queryProps(await client.fetchPayments(cas))
+    const query = { ...props.useEpay(), isStale: true }
+    const page = renderToStaticMarkup(<EpayPage {...props} useEpay={useSnapshot(query)} />)
+    expect(page).toContain("住宿费")
+    expect(page).toContain("当前显示上次成功查询的记录。")
+  })
+
   it("hides cached fees when session authentication is revoked", async () => {
     const { client } = clientForPages(paymentHtml([["u1", "住宿费", 1200, "1", "0", ""]]), paymentHtml([]))
     const data = await client.fetchPayments(cas)
@@ -165,8 +245,7 @@ describe("external payment plugin", () => {
   })
 
   it("shows the user's reminder setting on supported providers", () => {
-    const store = epaySettingsStore.create()
-    store.actions.setNotifyEnabled(false)
+    const { settings: store } = createEpayReminderStores()
     const settings = renderToStaticMarkup(
       <EpayNotificationSettings
         t={t}

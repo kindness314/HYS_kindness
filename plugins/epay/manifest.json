@@ -1,15 +1,15 @@
 {
   "id": "kindness.epay",
   "name": "缴费查询",
-  "version": "1.0.1",
+  "version": "1.0.4",
   "apiVersion": 1,
   "kind": "feature",
   "entry": "dist/index.js",
   "styles": ["dist/tailwind.css"],
-  "minAppVersion": "0.15.0-canary.7",
+  "minAppVersion": "0.15.0-canary.8",
   "author": "kindness314",
   "description": "查询燕山大学已缴及待缴费用，打开应用时提醒未缴金额。",
   "providerIndependent": true,
   "hosts": ["epay.ysu.edu.cn"],
-  "inject": ["ui", "slots", "router", "i18n", "storage", "provider", "session", "query"]
+  "inject": ["ui", "slots", "i18n", "storage", "provider", "session", "query"]
 }

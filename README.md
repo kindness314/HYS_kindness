@@ -9,7 +9,9 @@ kindness314 开发的燕山大学 Orahako 社区插件。
 
 ## 安装
 
-在 Orahako `0.15.0-canary.7` 或更新的兼容版本中，打开「个人中心 → 插件 → 安装 ZIP」，选择所需插件。如果已启用同名内置插件，请先停用。
+插件 `1.0.4` 需要 Orahako `0.15.0-canary.8` 或更新的兼容版本。打开「个人中心 → 插件 → 安装 ZIP」，选择所需插件。如果已启用同名内置插件，请先停用。
+
+升级缴费插件后，如需未缴提醒，请在通知设置中重新开启。
 
 ## 开发
 
@@ -22,6 +24,6 @@ npm test
 npm run build
 ```
 
-安装包生成在 `artifacts/`。
+安装包生成在 `artifacts/1.0.4/`。市场收录从包含两个插件及 `plugins/shared/` 的固定源码版本构建。
 
 [一卡通原始 PR](https://github.com/Youwenqwq/orahako/pull/16) · [缴费原始 PR](https://github.com/Youwenqwq/orahako/pull/15) · [GPL v3 许可证](./LICENSE)

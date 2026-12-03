@@ -7,10 +7,11 @@ import {
   ProviderErrorCode,
   wrapError,
   type CasSlice,
+  type ProviderRuntimeSnapshot,
   type CookieJar,
   type SessionService,
 } from "@orahako/academic-sdk"
-import type { HttpResponse } from "@orahako/sdk"
+import { headerSingle, type HttpResponse, type ObservableSource } from "@orahako/sdk"
 import type { EcardBalance, EcardSessionStatus } from "./types"
 
 export const ECARD_BASE_URL = "https://ehall.ysu.edu.cn"
@@ -38,10 +39,25 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isLoginPage(text: string): boolean {
+  const html = text.replace(/<!--[\s\S]*?(?:-->|$)/g, " ")
   return (
-    /^\s*<(?:!doctype\s+html|html|head|body|form)\b/i.test(text) &&
-    /authserver|reAuthCheck|isMultifactor|身份认证|请输入用户名/i.test(text)
+    /^\s*<(?:!doctype\s+html|html|head|body|form)\b/i.test(html) &&
+    (/<form\b[^>]*\saction\s*=\s*["']?[^"'\s>]*\/authserver\/login(?=[/?#"'\s>]|$)/i.test(html) ||
+      (/<form\b/i.test(html) && /<input\b[^>]*\stype\s*=\s*(?:"password"|'password'|password(?=[\s/>]))/i.test(html)))
   )
+}
+
+function responseUrl(value: string, base?: string): URL {
+  try {
+    return new URL(value, base)
+  } catch {
+    throw new EcardProtocolError("invalid ecard response URL")
+  }
+}
+
+function isCasLoginUrl(url: URL): boolean {
+  return (url.origin === ECARD_BASE_URL || url.origin === "https://cer.ysu.edu.cn") &&
+    (/^\/authserver\/login\/?$/.test(url.pathname) || url.pathname === "/authserver/reAuthCheck/reAuthLoginView.do")
 }
 
 function str(v: unknown): string {
@@ -75,7 +91,7 @@ function parseBalance(value: unknown): number {
 export function toEcardBalance(root: unknown): EcardBalance | null {
   if (!isPlainRecord(root)) throw new EcardProtocolError("invalid ecard response")
   const { datas } = root
-  if (datas !== undefined && !isPlainRecord(datas)) {
+  if (datas !== undefined && !(datas === null && root.remining != null) && !isPlainRecord(datas)) {
     throw new EcardProtocolError("invalid ecard datas")
   }
 
@@ -104,11 +120,15 @@ export interface EcardClient {
 }
 
 export function createEcardClient(
-  session: Pick<SessionService, "getSnapshot" | "createCookieJar" | "fetchWithJar">,
-  timeoutMs = 30_000
+  session: Pick<SessionService, "getSnapshot" | "subscribe" | "createCookieJar" | "fetchWithJar">,
+  timeoutMs = 30_000,
+  provider?: ObservableSource<ProviderRuntimeSnapshot>,
 ): EcardClient {
-  let jar: CookieJar = session.createCookieJar()
-  let boundIdentity = ""
+  let jar: CookieJar | null = null
+  let boundIdentity: string | null = null
+  let boundCas: CasSlice | null = null
+  let boundGeneration: number | undefined
+  let unsubscribe: (() => void) | undefined
   let authorized = false
   let inflightAuth: Promise<void> | null = null
   let authorizationGeneration = 0
@@ -120,16 +140,33 @@ export function createEcardClient(
   }
 
   function reset(): void {
-    jar = session.createCookieJar()
+    unsubscribe?.()
+    unsubscribe = undefined
+    boundIdentity = null
+    boundCas = null
+    boundGeneration = undefined
+    jar = null
     authorized = false
     inflightAuth = null
   }
 
-  function syncIdentity(id: string): void {
-    if (id !== boundIdentity) {
-      boundIdentity = id
-      reset()
-    }
+  function jarForIdentity(id: string, cas: CasSlice): CookieJar {
+    const generation = provider?.getSnapshot().generation
+    if (jar && id === boundIdentity && cas === boundCas && generation === boundGeneration) return jar
+    reset()
+    const targetJar = session.createCookieJar()
+    boundIdentity = id
+    boundCas = cas
+    boundGeneration = generation
+    jar = targetJar
+    const offSession = session.subscribe(() => {
+      if (currentIdentity() !== boundIdentity) reset()
+    })
+    const offProvider = provider?.subscribe(() => {
+      if (provider.getSnapshot().generation !== boundGeneration) reset()
+    })
+    unsubscribe = () => { offSession(); offProvider?.() }
+    return targetJar
   }
 
   function assertSameSession(targetJar: CookieJar, identity: string): void {
@@ -213,21 +250,23 @@ export function createEcardClient(
       throw new EcardProtocolError("ecard request failed")
     }
     assertSameSession(targetJar, identity)
-    if ((resp.status >= 300 && resp.status < 400) || resp.status === 401 || resp.status === 403) {
+    if (resp.status === 401 || resp.status === 403) {
       throw new EcardNotLoggedInError("ecard session expired")
+    }
+    if ([301, 302, 303, 307, 308].includes(resp.status)) {
+      const location = headerSingle(resp.headers, "location")
+      if (location && isCasLoginUrl(responseUrl(location, `${ECARD_BASE_URL}${ECARD_BALANCE_PATH}`))) {
+        throw new EcardNotLoggedInError("ecard session expired")
+      }
     }
     if (resp.status < 200 || resp.status >= 300) {
       throw new EcardProtocolError(`ecard HTTP ${resp.status}`)
     }
     if (resp.url) {
-      let finalUrl: URL
-      try {
-        finalUrl = new URL(resp.url)
-      } catch {
-        throw new EcardProtocolError("invalid ecard response URL")
-      }
+      const finalUrl = responseUrl(resp.url)
+      if (isCasLoginUrl(finalUrl)) throw new EcardNotLoggedInError("ecard session expired")
       if (finalUrl.origin !== ECARD_BASE_URL || finalUrl.pathname !== ECARD_BALANCE_PATH) {
-        throw new EcardNotLoggedInError("ecard response left the balance endpoint")
+        throw new EcardProtocolError("ecard response left the balance endpoint")
       }
     }
     const text = await resp.text()
@@ -274,8 +313,7 @@ export function createEcardClient(
         401
       )
     }
-    syncIdentity(identity)
-    const targetJar = jar
+    const targetJar = jarForIdentity(identity, cas)
 
     try {
       for (let attempt = 0; ; attempt += 1) {

@@ -39,14 +39,17 @@ function memoryBackend(initial: Record<string, string> = {}): PluginKeyValueStor
     removeItem: async (key) => { data.delete(key) },
   }
 }
+const optIn = JSON.stringify({ version: 3, state: { notifyEnabled: true } })
 
 async function mount({
   session = signedIn,
   provider = ready,
   pending = () => Promise.resolve(unpaid),
-  stored = Promise.resolve<string | null>(null),
+  plugin = epayPlugin,
+  stored = Promise.resolve<string | null>(optIn),
   locale = "zh",
   backends,
+  sessionSource,
 }: {
   session?: SessionSnapshot
   provider?: ProviderRuntimeSnapshot
@@ -54,9 +57,11 @@ async function mount({
   stored?: Promise<string | null>
   locale?: "zh" | "en"
   backends?: PluginStorageService
+  plugin?: typeof epayPlugin
+  sessionSource?: ReturnType<typeof createObservableSource<SessionSnapshot>>
 } = {}) {
   const cleanups: (() => void)[] = []
-  const sessionState = createObservableSource(session)
+  const sessionState = sessionSource ?? createObservableSource(session)
   const providerState = createObservableSource(provider)
   const showToast = vi.spyOn(toast, "warning").mockImplementation(() => "test-toast")
   const fetchWithJar = vi.fn(async (_jar, request: HttpRequest) => {
@@ -79,7 +84,6 @@ async function mount({
   const context = {
     ui: { registerPage() {}, registerNavigation() {} },
     slots: { inject() {} },
-    router: {},
     i18n: { register() {}, translator: (dictionary: Parameters<typeof createTranslator>[0]) => createTranslator(dictionary, () => locale) },
     storage: backends ?? { local: storage, secure: memoryBackend() },
     provider: { state: providerState, getSnapshot: providerState.getSnapshot },
@@ -90,7 +94,7 @@ async function mount({
     query: { registerPolicy: () => () => {}, source: () => ({ getSnapshot: () => ({ refresh }) }) },
     effect(register: () => () => void) { cleanups.push(register()) },
   }
-  await epayPlugin.apply(context as unknown as Parameters<typeof epayPlugin.apply>[0], {})
+  await plugin.apply(context as unknown as Parameters<typeof epayPlugin.apply>[0], {})
   return {
     refresh, sessionState, providerState, showToast, storage,
     requestedPaths: () => fetchWithJar.mock.calls.map(([, request]) => new URL(request.url).pathname),
@@ -103,7 +107,114 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+
 describe("production unpaid-fee reminder", () => {
+  it("retries a rejected initial App state without registering a second listener", async () => {
+    const document = new TestDocument()
+    vi.stubGlobal("document", document)
+    const getState = vi.fn(async () => ({ isActive: true })).mockRejectedValueOnce(new Error("unavailable"))
+    const addListener = vi.fn(async () => ({ remove: async () => {} }))
+    vi.stubGlobal("window", { Capacitor: { isNativePlatform: () => true, getPlatform: () => "android",
+      Plugins: { App: { addListener, getState } } } })
+    const app = await mount()
+    await flush()
+    expect(app.requestedPaths()).toEqual([])
+    document.setVisibility("hidden")
+    document.setVisibility("visible")
+    await flush()
+    expect(getState).toHaveBeenCalledTimes(2)
+    expect(addListener).toHaveBeenCalledOnce()
+    expect(app.showToast).toHaveBeenCalledOnce()
+    app.dispose()
+  })
+
+  it("retries saving the Android cooldown without displaying the reminder again", async () => {
+    const document = new TestDocument()
+    vi.stubGlobal("document", document)
+    vi.stubGlobal("window", { Capacitor: { isNativePlatform: () => true, getPlatform: () => "android" } })
+    const secure = memoryBackend()
+    vi.spyOn(secure, "setItem").mockRejectedValueOnce(new Error("unavailable"))
+    const app = await mount({ backends: { local: memoryBackend({ "epay-settings": optIn }), secure } })
+    await flush()
+    expect(app.showToast).toHaveBeenCalledOnce()
+    document.setVisibility("hidden")
+    document.setVisibility("visible")
+    await flush()
+    expect(secure.setItem).toHaveBeenCalledTimes(2)
+    expect(app.showToast).toHaveBeenCalledOnce()
+    expect(app.requestedPaths()).toEqual(["/pay/allPay.html", "/pay/index.html"])
+    app.dispose()
+  })
+
+  it.each([
+    null, "bad json", '{"version":1,"state":{}}', '{"version":2,"state":{"notifyEnabled":true}}',
+    '{"version":2,"state":{"notifyEnabled":false}}', '{"version":3,"state":{"notifyEnabled":"yes"}}',
+    '{"version":4,"state":{"notifyEnabled":true}}',
+  ])("requires an explicit saved preference for %s", async (value) => {
+    vi.stubGlobal("document", new TestDocument())
+    vi.stubGlobal("window", {})
+    const app = await mount({ stored: Promise.resolve(value) })
+    await flush()
+    expect(app.requestedPaths()).toEqual([])
+    app.dispose()
+  })
+
+  it("retries native registration on visibility and ignores an older state snapshot", async () => {
+    const document = new TestDocument()
+    vi.stubGlobal("document", document)
+    const state = Promise.withResolvers<{ isActive: boolean }>()
+    let change!: (value: { isActive: boolean }) => void
+    const remove = vi.fn(async () => {})
+    const addListener = vi.fn(async (_event: string, callback: typeof change) => {
+      change = callback
+      return { remove }
+    }).mockRejectedValueOnce(new Error("bridge unavailable"))
+    vi.stubGlobal("window", { Capacitor: { isNativePlatform: () => true, getPlatform: () => "android",
+      Plugins: { App: { addListener, getState: () => state.promise } } } })
+    const app = await mount()
+    await flush()
+    document.setVisibility("hidden")
+    document.setVisibility("visible")
+    await flush()
+    expect(addListener).toHaveBeenCalledTimes(2)
+    change({ isActive: false })
+    state.resolve({ isActive: true })
+    await flush()
+    expect(app.requestedPaths()).toEqual([])
+    change({ isActive: true })
+    await flush()
+    expect(app.showToast).toHaveBeenCalledOnce()
+    app.dispose()
+    expect(remove).toHaveBeenCalledOnce()
+  })
+
+  it("keeps a slow Android cooldown write from repeating an already shown reminder after remount", async () => {
+    vi.stubGlobal("document", new TestDocument())
+    vi.stubGlobal("window", { Capacitor: { isNativePlatform: () => true, getPlatform: () => "android" } })
+    const backends = { local: memoryBackend({ "epay-settings": optIn }), secure: memoryBackend() }
+    const set = backends.secure.setItem
+    const write = Promise.withResolvers<void>()
+    vi.spyOn(backends.secure, "setItem").mockImplementationOnce(async (key, value) => {
+      await write.promise
+      await set(key, value)
+    })
+    const first = await mount({ backends })
+    await flush()
+    expect(backends.secure.setItem).toHaveBeenCalledOnce()
+    expect(first.showToast).toHaveBeenCalledOnce()
+    first.dispose()
+    // A fresh module graph models a separately loaded external plugin bundle.
+    vi.resetModules()
+    const replacement = await mount({ backends, sessionSource: first.sessionState, plugin: (await import("../src")).epayPlugin })
+    await flush()
+    write.resolve()
+    await flush()
+    expect(replacement.showToast).toHaveBeenCalledOnce()
+    expect(replacement.requestedPaths()).toEqual([])
+    expect(backends.secure.setItem).toHaveBeenCalledOnce()
+    replacement.dispose()
+  })
+
   it("waits for both readiness sources and uses a new pending-only read even when history exists", async () => {
     vi.stubGlobal("document", new TestDocument())
     vi.stubGlobal("window", {})
@@ -242,34 +353,60 @@ describe("production unpaid-fee reminder", () => {
     await flush()
     expect(app.requestedPaths()).toEqual([])
     expect(app.storage.setItem).toHaveBeenCalledExactlyOnceWith(
-      "epay-settings", JSON.stringify({ version: 2, state: { notifyEnabled: false } })
+      "epay-settings", JSON.stringify({ version: 3, state: { notifyEnabled: false } })
     )
     app.dispose()
   })
 
-  it("migrates valid Android cooldowns to secure storage, prunes expired entries, and survives remount", async () => {
+  it.each([false, true])("waits for a successful settings read before using notifyEnabled=%s", async (enabled) => {
+    const document = new TestDocument()
+    vi.stubGlobal("document", document)
+    vi.stubGlobal("window", {})
+    const value = JSON.stringify({ version: 3, state: { notifyEnabled: enabled } })
+    const local = memoryBackend({ "epay-settings": value })
+    const read = vi.spyOn(local, "getItem").mockRejectedValueOnce(new Error("unavailable"))
+    const app = await mount({ backends: { local, secure: memoryBackend() } })
+    await flush()
+    expect(app.requestedPaths()).toEqual([])
+    expect(app.showToast).not.toHaveBeenCalled()
+    document.setVisibility("hidden")
+    document.setVisibility("visible")
+    await flush()
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(app.showToast).toHaveBeenCalledTimes(enabled ? 1 : 0)
+    expect(await local.getItem("epay-settings")).toBe(value)
+    app.dispose()
+  })
+
+  it.each([1, 2])("checks after opting in following a v%s Android upgrade and restores the shown cooldown", async (version) => {
     vi.stubGlobal("document", new TestDocument())
     vi.stubGlobal("window", { Capacitor: { getPlatform: () => "android", isNativePlatform: () => true } })
     const now = 1_760_000_000_000
     const clock = vi.spyOn(Date, "now").mockReturnValue(now)
-    const local = memoryBackend({ "epay-settings": JSON.stringify({
-      version: 1,
-      state: { notifyEnabled: true, accountSettings: {
-        "10000000": { lastCheckedAt: now - 1000 },
-        "10000001": { lastCheckedAt: now - MIN_EPAY_CHECK_INTERVAL_MS },
-      } },
-    }) })
-    const secure = memoryBackend({ "epay-reminder-cooldowns": JSON.stringify({
-      "10000002": now - MIN_EPAY_CHECK_INTERVAL_MS,
-    }) })
+    const username = signedIn.username!
+    const local = memoryBackend({ "epay-settings": JSON.stringify({ version, state: {
+      notifyEnabled: true,
+      ...(version === 1 ? { accountSettings: { [username]: { lastCheckedAt: now } } } : {}),
+    } }) })
+    const oldKey = "epay-reminder-cooldowns"
+    const oldCooldown = JSON.stringify({ [username]: now - 1000 })
+    const secure = memoryBackend({ [oldKey]: oldCooldown })
     const backends = { local, secure }
 
     const first = await mount({ backends })
     await flush()
     expect(first.requestedPaths()).toEqual([])
-    expect(await local.getItem("epay-settings")).toBe(JSON.stringify({ version: 2, state: { notifyEnabled: true } }))
-    expect(await secure.getItem("epay-reminder-cooldowns")).toBe(JSON.stringify({ "10000000": now - 1000 }))
+    expect(await local.getItem("epay-settings")).toBe(JSON.stringify({ version: 3, state: { notifyEnabled: false } }))
     first.dispose()
+    await local.setItem("epay-settings", optIn)
+
+    const optedIn = await mount({ backends })
+    await flush()
+    expect(optedIn.requestedPaths()).toEqual(["/pay/allPay.html", "/pay/index.html"])
+    expect(optedIn.showToast).toHaveBeenCalledOnce()
+    optedIn.dispose()
+    expect(await secure.getItem(oldKey)).toBe(oldCooldown)
+    expect(await secure.getItem("epay-reminder-cooldowns")).toBe(oldCooldown)
 
     const restarted = await mount({ backends })
     await flush()
@@ -277,24 +414,37 @@ describe("production unpaid-fee reminder", () => {
     restarted.dispose()
 
     clock.mockReturnValue(now + MIN_EPAY_CHECK_INTERVAL_MS)
-    const fresh = await mount({ backends })
+    const expired = await mount({ backends })
     await flush()
-    expect(fresh.requestedPaths()).toEqual(["/pay/allPay.html", "/pay/index.html"])
-    expect(await secure.getItem("epay-reminder-cooldowns")).toBe(JSON.stringify({
-      "10000000": now + MIN_EPAY_CHECK_INTERVAL_MS,
-    }))
-    fresh.dispose()
+    expect(expired.requestedPaths()).toEqual(["/pay/allPay.html", "/pay/index.html"])
+    expired.dispose()
+  })
 
-    const restartedAfterSuccess = await mount({ backends })
+  it("checks again after an Android process restart following an empty result", async () => {
+    vi.stubGlobal("document", new TestDocument())
+    vi.stubGlobal("window", { Capacitor: { getPlatform: () => "android", isNativePlatform: () => true } })
+    const backends = { local: memoryBackend({ "epay-settings": optIn }), secure: memoryBackend() }
+    const first = await mount({ backends, pending: async () => empty })
     await flush()
-    expect(restartedAfterSuccess.requestedPaths()).toEqual([])
-    restartedAfterSuccess.dispose()
+    expect(first.requestedPaths()).toEqual(["/pay/allPay.html", "/pay/index.html"])
+    expect(first.showToast).not.toHaveBeenCalled()
+    first.dispose()
+
+    const remounted = await mount({ backends, sessionSource: first.sessionState })
+    await flush()
+    expect(remounted.requestedPaths()).toEqual([])
+    remounted.dispose()
+
+    const restarted = await mount({ backends })
+    await flush()
+    expect(restarted.showToast).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("50.00"))
+    restarted.dispose()
   })
 
   it("keeps Web cooldowns in memory and checks again after a remount", async () => {
     vi.stubGlobal("document", new TestDocument())
     vi.stubGlobal("window", { Capacitor: { getPlatform: () => "web", isNativePlatform: () => false } })
-    const local = memoryBackend()
+    const local = memoryBackend({ "epay-settings": optIn })
     const secure = memoryBackend()
     const readSecure = vi.spyOn(secure, "getItem")
     const writeSecure = vi.spyOn(secure, "setItem")
@@ -309,7 +459,7 @@ describe("production unpaid-fee reminder", () => {
     expect(restarted.requestedPaths()).toEqual(["/pay/allPay.html", "/pay/index.html"])
     expect(readSecure).not.toHaveBeenCalled()
     expect(writeSecure).not.toHaveBeenCalled()
-    expect(await local.getItem("epay-settings")).toBeNull()
+    expect(await local.getItem("epay-settings")).toBe(optIn)
     restarted.dispose()
   })
 })

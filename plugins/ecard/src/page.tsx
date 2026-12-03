@@ -1,4 +1,4 @@
-import { CreditCard, RefreshCw } from "lucide-react"
+import { CreditCard } from "lucide-react"
 import {
   hasSlice,
   isProviderError,
@@ -8,20 +8,13 @@ import {
   type SessionSnapshot,
 } from "@orahako/academic-sdk"
 import type { EcardSessionStatus } from "./types"
-import {
-  isRouteActive,
-  type DerivedComponentProps,
-  type ObservableSource,
-  type RouteLocation,
-  type SlotComponent,
-} from "@orahako/sdk"
+import type { DerivedComponentProps, ObservableSource, SlotComponent } from "@orahako/sdk"
 import {
   Alert,
   AlertDescription,
   Button,
   Card,
   CardContent,
-  cn,
   Empty,
   EmptyHeader,
   EmptyMedia,
@@ -46,21 +39,6 @@ export type EcardPageProps = DerivedComponentProps<
   EcardPageInject
 >
 
-export interface EcardHeaderActionsInject {
-  readonly hooks: EcardPageInject["hooks"] & {
-    readonly location: ObservableSource<RouteLocation>
-  }
-  readonly pluginId: string
-}
-
-type EcardHeaderActionsProps = DerivedComponentProps<
-  Record<string, never>,
-  EcardDictionary,
-  undefined,
-  undefined,
-  EcardHeaderActionsInject
->
-
 function canQueryEcard(provider: ProviderRuntimeSnapshot, session: SessionSnapshot): boolean {
   return (
     provider.provider?.id === "ysu" &&
@@ -70,34 +48,6 @@ function canQueryEcard(provider: ProviderRuntimeSnapshot, session: SessionSnapsh
     Boolean(session.username) &&
     Boolean(session.credential) &&
     session.isAuthenticated
-  )
-}
-
-export const EcardHeaderActions: SlotComponent<EcardHeaderActionsProps> = (props) => {
-  const location = props.useLocation()
-  const onPage = isRouteActive(location, props.pluginId, props.pluginId)
-  return onPage ? <EcardHeaderRefresh {...props} /> : null
-}
-
-function EcardHeaderRefresh({ t, useSession, useProvider, useEcard }: EcardHeaderActionsProps) {
-  const session = useSession()
-  const provider = useProvider()
-  const query = useEcard()
-  const enabled = canQueryEcard(provider, session)
-  const loading = enabled && (query.isLoading || query.isRefreshing)
-
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      className="md:hidden"
-      onClick={() => void query.refresh()}
-      disabled={!enabled || loading}
-      aria-label={t("ecard.refresh")}
-    >
-      <RefreshCw className={cn(loading && "animate-spin")} />
-    </Button>
   )
 }
 
@@ -141,7 +91,7 @@ export const EcardPage: SlotComponent<EcardPageProps> = (props) => {
   const errorMessage = queryError
     ? noAuth
       ? t("ecard.noAuth")
-      : t("ecard.loadFailed", { message: t("ecard.errorGeneric") })
+      : balance && ecardQuery.isStale ? t("ecard.refreshFailed") : t("ecard.errorGeneric")
     : null
 
   const handleRefresh = (): void => {
@@ -223,21 +173,9 @@ export const EcardPage: SlotComponent<EcardPageProps> = (props) => {
 
   return (
     <div className="flex flex-col gap-4" data-ecard-page="">
-      <div className="hidden justify-end md:flex">
-        <Button
-          variant="outline"
-          onClick={handleRefresh}
-          disabled={loading}
-          aria-label={t("ecard.refresh")}
-        >
-          <RefreshCw data-icon="inline-start" className={cn("size-4", loading && "animate-spin")} />
-          {t("ecard.refresh")}
-        </Button>
-      </div>
-
-      {errorMessage && (
-        <Alert variant="destructive">
-          <AlertDescription>{errorMessage}</AlertDescription>
+      {(errorMessage || ecardQuery.isStale) && (
+        <Alert variant={errorMessage ? "destructive" : "default"}>
+          <AlertDescription>{errorMessage ?? t("widget.staleShort")}</AlertDescription>
         </Alert>
       )}
 

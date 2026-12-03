@@ -1,5 +1,5 @@
 import { useMemo } from "react"
-import { RefreshCw, Wallet } from "lucide-react"
+import { Wallet } from "lucide-react"
 import {
   hasSlice,
   isProviderError,
@@ -10,19 +10,12 @@ import {
 } from "@orahako/academic-sdk"
 import { mergeEpayRecords } from "./client"
 import type { EpayRecord, EpayRecordStatus, EpaySessionStatus } from "./types"
-import {
-  isRouteActive,
-  type DerivedComponentProps,
-  type ObservableSource,
-  type RouteLocation,
-  type SlotComponent,
-} from "@orahako/sdk"
+import type { DerivedComponentProps, ObservableSource, SlotComponent } from "@orahako/sdk"
 import {
   Alert,
   AlertDescription,
   Badge,
   Button,
-  cn,
   Empty,
   EmptyHeader,
   EmptyMedia,
@@ -50,21 +43,6 @@ export type EpayPageProps = DerivedComponentProps<
   EpayPageInject
 >
 
-export interface EpayHeaderActionsInject {
-  readonly hooks: EpayPageInject["hooks"] & {
-    readonly location: ObservableSource<RouteLocation>
-  }
-  readonly pluginId: string
-}
-
-type EpayHeaderActionsProps = DerivedComponentProps<
-  Record<string, never>,
-  EpayDictionary,
-  undefined,
-  undefined,
-  EpayHeaderActionsInject
->
-
 function canQueryEpay(provider: ProviderRuntimeSnapshot, session: SessionSnapshot): boolean {
   return (
     provider.status === "ready" &&
@@ -74,36 +52,6 @@ function canQueryEpay(provider: ProviderRuntimeSnapshot, session: SessionSnapsho
     Boolean(session.username) &&
     Boolean(session.credential) &&
     session.isAuthenticated
-  )
-}
-
-export const EpayHeaderActions: SlotComponent<EpayHeaderActionsProps> = (props) => {
-  const location = props.useLocation()
-  const onPage = isRouteActive(location, "kindness-epay", props.pluginId)
-  return onPage ? <EpayHeaderRefresh {...props} /> : null
-}
-
-function EpayHeaderRefresh({ t, useSession, useProvider, useEpay }: EpayHeaderActionsProps) {
-  const session = useSession()
-  const provider = useProvider()
-  const query = useEpay()
-  const canQuery = canQueryEpay(provider, session)
-  const loading = canQuery && (query.isLoading || query.isRefreshing)
-
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      className="md:hidden"
-      onClick={() => {
-        if (canQuery) void query.refresh()
-      }}
-      disabled={loading}
-      aria-label={t("epay.refresh")}
-    >
-      <RefreshCw className={cn("size-4", loading && "animate-spin")} />
-    </Button>
   )
 }
 
@@ -130,13 +78,22 @@ function feeSectionTitle(label: string, count: string) {
   )
 }
 
+function amountInCents(amount: number): number {
+  return Math.round(amount * 100)
+}
+
+function formatFeeAmount(amount: number): string {
+  const rounded = Number.isInteger(amount) ? amount : amountInCents(amount) / 100
+  return rounded.toFixed(2)
+}
+
 export const EpayPage: SlotComponent<EpayPageProps> = (props) => {
   const { t, getRecordStatus } = props
   const session = props.useSession()
   const providerSnap = props.useProvider()
   const epayQuery = props.useEpay()
 
-  const isReady = providerSnap.status === "ready"
+  const providerUnavailable = providerSnap.status === "unavailable" || providerSnap.status === "error"
   const canQuery = canQueryEpay(providerSnap, session)
 
   const updatedAt = canQuery && epayQuery.updatedAt !== null ? new Date(epayQuery.updatedAt) : null
@@ -167,15 +124,14 @@ export const EpayPage: SlotComponent<EpayPageProps> = (props) => {
   }
 
   const paid = useMemo(() => {
-    const records = pending && history
-      ? mergeEpayRecords(pending.records, history.records)
-      : history?.records ?? pending?.records
-    return records?.filter((record) => getRecordStatus(record) === "paid") ?? []
+    const conflicts = history?.conflictingIds && new Set(history.conflictingIds)
+    const isConfirmedPaid = (record: EpayRecord) => getRecordStatus(record) === "paid" && !conflicts?.has(record.id)
+    return mergeEpayRecords(isConfirmedPaid, pending?.records ?? [], history?.records ?? [])
   }, [pending, history, getRecordStatus])
 
   const empty = pending?.records.length === 0 && history?.complete && history.records.length === 0
   const unpaid = pending?.unpaid
-  const unpaidTotal = (unpaid?.reduce((sum, record) => sum + Math.round(record.amountN * 100), 0) ?? 0) / 100
+  const unpaidTotal = (unpaid?.reduce((sum, record) => sum + amountInCents(record.amountN), 0) ?? 0) / 100
   const pendingError = data?.pending.error
   const historyError = data?.history.error
   const historyIncomplete = history?.complete === false
@@ -213,7 +169,7 @@ export const EpayPage: SlotComponent<EpayPageProps> = (props) => {
     )
   }
 
-  if (!session.hasHydrated || !isReady || (!data && loading)) {
+  if (!session.hasHydrated || providerSnap.status === "initializing" || (!data && loading)) {
     return (
       <div className="flex flex-col gap-4">
         <Skeleton className="h-24 w-full" />
@@ -231,7 +187,7 @@ export const EpayPage: SlotComponent<EpayPageProps> = (props) => {
             <EmptyMedia variant="icon">
               <Wallet />
             </EmptyMedia>
-            <EmptyTitle>{errorMessage || t("epay.errorGeneric")}</EmptyTitle>
+            <EmptyTitle>{providerUnavailable ? t("epay.providerUnavailable") : !canQuery ? t("epay.unsupported") : errorMessage || t("epay.errorGeneric")}</EmptyTitle>
           </EmptyHeader>
           <Button variant="outline" onClick={handleRefresh} disabled={!canQuery || loading}>
             {t("epay.retry")}
@@ -243,8 +199,8 @@ export const EpayPage: SlotComponent<EpayPageProps> = (props) => {
 
   return (
     <div className="flex flex-col gap-5" data-epay-page="">
-      <div className="hidden items-center justify-end gap-3 sm:flex">
-        {updatedAt ? (
+      {updatedAt && (
+        <div className="hidden justify-end sm:flex">
           <span className="text-xs text-muted-foreground">
             {t("epay.updatedAt", {
               time: updatedAt.toLocaleTimeString([], {
@@ -253,23 +209,12 @@ export const EpayPage: SlotComponent<EpayPageProps> = (props) => {
               }),
             })}
           </span>
-        ) : null}
-        <Button
-          variant="outline"
-          size="sm"
-          className="hidden md:inline-flex"
-          onClick={handleRefresh}
-          disabled={loading}
-          aria-label={t("epay.refresh")}
-        >
-          <RefreshCw className={cn("size-4", loading && "animate-spin")} />
-          {t("epay.refresh")}
-        </Button>
-      </div>
+        </div>
+      )}
 
-      {errorMessage && (
-        <Alert variant="destructive">
-          <AlertDescription>{errorMessage}</AlertDescription>
+      {(errorMessage || epayQuery.isStale) && (
+        <Alert variant={errorMessage ? "destructive" : "default"}>
+          <AlertDescription>{errorMessage} {t("epay.staleData")}</AlertDescription>
         </Alert>
       )}
 
@@ -294,7 +239,7 @@ export const EpayPage: SlotComponent<EpayPageProps> = (props) => {
                   </div>
                 </div>
                 <span className="shrink-0 text-right text-sm font-semibold whitespace-nowrap text-destructive tabular-nums">
-                  ¥{item.amountN.toFixed(2)}
+                  ¥{formatFeeAmount(item.amountN)}
                 </span>
               </div>
             ))}
@@ -331,7 +276,7 @@ export const EpayPage: SlotComponent<EpayPageProps> = (props) => {
               >
                 <p className="min-w-0 flex-1 text-[15px] break-words text-foreground">{item.payName}</p>
                 <span className="shrink-0 text-right text-sm whitespace-nowrap text-foreground tabular-nums">
-                  ¥{item.amountN.toFixed(2)}
+                  ¥{formatFeeAmount(item.amountN)}
                 </span>
               </div>
             ))}

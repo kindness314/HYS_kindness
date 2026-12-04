@@ -190,21 +190,19 @@ export const EcardPage: SlotComponent<EcardPageProps> = (props) => {
 
       {/* Standalone balance summary card */}
       <Card className="px-6 py-5" data-ecard-balance-card="">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <CreditCard className="size-4" />
-              <span>{t("ecard.balance")}</span>
-            </div>
-            <p className="mt-2.5 text-4xl font-bold tracking-tight tabular-nums">
-              ¥{balance.balance.toFixed(2)}
-              <span className="ml-2 text-base font-normal text-muted-foreground">
-                {t("ecard.balanceUnit")}
-              </span>
-            </p>
+        <div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <CreditCard className="size-4" />
+            <span>{t("ecard.balance")}</span>
           </div>
+          <p className="mt-2.5 text-4xl font-bold tracking-tight tabular-nums whitespace-nowrap">
+            ¥{balance.balance.toFixed(2)}
+            <span className="ml-2 text-base font-normal text-muted-foreground">
+              {t("ecard.balanceUnit")}
+            </span>
+          </p>
           {updatedAt !== null && (
-            <p className="text-right text-xs text-muted-foreground">
+            <p className="mt-2 text-xs text-muted-foreground">
               {t("ecard.updatedAt", {
                 time: new Date(updatedAt).toLocaleString(locale === "zh" ? "zh-CN" : "en-US"),
               })}

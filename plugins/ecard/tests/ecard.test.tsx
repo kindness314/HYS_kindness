@@ -397,10 +397,11 @@ describe("kindness.ecard", () => {
 
   it("uses a dedicated non-persistent query policy and strips extra StudentInfo fields", async () => {
     const registerPolicy = vi.fn()
+    const profileAccount = { ...account, username: "2024000001" }
     const descriptors: Array<{ feature: string; slice: string; fetcher(p: unknown): Promise<unknown> }> = []
     const context = {
       ui: { registerPage: vi.fn(), registerNavigation: vi.fn() },
-      session: { createCookieJar: () => new SimpleCookieJar(), state: createObservableSource(account), getSnapshot: () => account },
+      session: { createCookieJar: () => new SimpleCookieJar(), state: createObservableSource(profileAccount), getSnapshot: () => profileAccount },
       provider: {
         state: createObservableSource<ProviderRuntimeSnapshot>({ provider: school, generation: 1, schoolId: "ysu", status: "ready", error: null }),
         getSnapshot: () => ({ provider: school, generation: 1, schoolId: "ysu", status: "ready", error: null }),
@@ -421,6 +422,7 @@ describe("kindness.ecard", () => {
     expect(registerPolicy).toHaveBeenCalledWith("kindness.ecard:profile", { ttl: 3_600_000, persist: false })
     const profileDesc = descriptors.find((d) => d.slice === "studentProfile")
     expect(profileDesc?.feature).toBe("kindness.ecard:profile")
+    let returnedStudentId: string | undefined = "2024000001"
     const providerWithFullInfo = defineSchoolProvider({
       id: "ysu", name: "YSU", timeZone: "Asia/Shanghai",
       slices: {
@@ -429,7 +431,7 @@ describe("kindness.ecard", () => {
           async getStudentInfo() {
             return {
               name: "林酸橙",
-              studentId: "2024000001",
+              studentId: returnedStudentId,
               department: "信息科学与工程学院",
               major: "计算机科学与技术",
               className: "计科24-1",
@@ -448,5 +450,10 @@ describe("kindness.ecard", () => {
       studentId: "2024000001",
       department: "信息科学与工程学院",
     })
+    returnedStudentId = "2024000002"
+    await expect(profileDesc!.fetcher(providerWithFullInfo)).resolves.toEqual({})
+
+    returnedStudentId = undefined
+    await expect(profileDesc!.fetcher(providerWithFullInfo)).resolves.toEqual({})
   })
 })

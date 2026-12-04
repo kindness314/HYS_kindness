@@ -106,10 +106,12 @@ export const ecardPlugin = definePlugin({
         )
       },
       fetcher: async (activeProvider): Promise<EcardStudentProfile> => {
+        const { username } = session.getSnapshot()
         const info = await requireSlice(activeProvider, "studentProfile").getStudentInfo()
+        if (!username || info.studentId !== username) return {}
         return {
           ...(info.name !== undefined ? { name: info.name } : {}),
-          ...(info.studentId !== undefined ? { studentId: info.studentId } : {}),
+          studentId: info.studentId,
           ...(info.department !== undefined ? { department: info.department } : {}),
         }
       },

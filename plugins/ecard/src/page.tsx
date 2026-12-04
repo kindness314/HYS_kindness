@@ -6,9 +6,8 @@ import {
   type ProviderRuntimeSnapshot,
   type QuerySnapshot,
   type SessionSnapshot,
-  type StudentInfo,
 } from "@orahako/academic-sdk"
-import type { EcardSessionStatus } from "./types"
+import type { EcardSessionStatus, EcardStudentProfile } from "./types"
 import type { DerivedComponentProps, ObservableSource, SlotComponent } from "@orahako/sdk"
 import {
   Alert,
@@ -30,7 +29,7 @@ export interface EcardPageInject {
     readonly session: ObservableSource<SessionSnapshot>
     readonly provider: ObservableSource<ProviderRuntimeSnapshot>
     readonly ecard: ObservableSource<QuerySnapshot<EcardSessionStatus>>
-    readonly studentProfile: ObservableSource<QuerySnapshot<StudentInfo>>
+    readonly studentProfile: ObservableSource<QuerySnapshot<EcardStudentProfile>>
     readonly avatarUrl: ObservableSource<string | null>
   }
   readonly openAvatar?: () => void

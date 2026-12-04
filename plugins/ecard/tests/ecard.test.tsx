@@ -9,7 +9,7 @@ import { createEcardClient, ECARD_BASE_URL, ECARD_BALANCE_PATH, ECARD_SERVICE_PA
 import { ecardDictionary } from "../src/dictionary"
 import { EcardPage } from "../src/page"
 import { EcardSummaryWidget } from "../src/widget"
-import type { EcardSessionStatus } from "../src/types"
+import type { EcardSessionStatus, EcardStudentProfile } from "../src/types"
 
 const { useIsMobile } = vi.hoisted(() => ({ useIsMobile: vi.fn(() => false) }))
 vi.mock("@orahako/ui-primitives", async (importOriginal) => ({
@@ -56,6 +56,9 @@ function pageProps(session = account, query: Partial<QuerySnapshot<EcardSessionS
     useProvider: hook<ProviderRuntimeSnapshot>({ provider: school, schoolId: "ysu", status: "ready", error: null, generation: 1 }),
     useEcard: hook<QuerySnapshot<EcardSessionStatus>>({ status: "success", data: { ready: true, balance: card }, error: null,
       isLoading: false, isRefreshing: false, isStale: false, updatedAt: null, refresh: async () => undefined, ...query }),
+    useStudentProfile: hook<QuerySnapshot<EcardStudentProfile>>({ status: "idle", data: undefined, error: null,
+      isLoading: false, isRefreshing: false, isStale: false, updatedAt: null, refresh: async () => undefined }),
+    useAvatarUrl: hook<string | null>(null),
   }
 }
 
@@ -346,5 +349,92 @@ describe("kindness.ecard", () => {
       expect(markup).toContain("Student ID unavailable")
       expect(markup).not.toContain("128.60")
     }
+  })
+
+  it("renders the 1:1 YSU campus card with dynamic student profile and falls back to username", () => {
+    const withProfile = renderToStaticMarkup(
+      <EcardPage
+        {...pageProps()}
+        useStudentProfile={hook<QuerySnapshot<EcardStudentProfile>>({
+          status: "success",
+          data: {
+            name: "林酸橙",
+            studentId: "2024000001",
+            department: "信息科学与工程学院",
+          },
+          error: null,
+          isLoading: false,
+          isRefreshing: false,
+          isStale: false,
+          updatedAt: null,
+          refresh: async () => undefined,
+        })}
+      />
+    )
+    expect(withProfile).toContain('data-ecard-wallet-card=""')
+    expect(withProfile).toContain('data-ecard-balance-card=""')
+    expect(withProfile).toContain('data-ecard-details-card=""')
+    expect(withProfile).toContain("林酸橙")
+    expect(withProfile).toContain("2024000001")
+    expect(withProfile).toContain("信息科学与工程学院")
+
+    const fallback = renderToStaticMarkup(<EcardPage {...pageProps()} />)
+    expect(fallback).toContain('data-ecard-wallet-card=""')
+    expect(fallback).toContain(account.username!)
+  })
+
+  it("uses a dedicated non-persistent query policy and strips extra StudentInfo fields", async () => {
+    const registerPolicy = vi.fn()
+    const descriptors: Array<{ feature: string; slice: string; fetcher(p: unknown): Promise<unknown> }> = []
+    const context = {
+      ui: { registerPage: vi.fn(), registerNavigation: vi.fn() },
+      session: { createCookieJar: () => new SimpleCookieJar(), state: createObservableSource(account), getSnapshot: () => account },
+      provider: {
+        state: createObservableSource<ProviderRuntimeSnapshot>({ provider: school, generation: 1, schoolId: "ysu", status: "ready", error: null }),
+        getSnapshot: () => ({ provider: school, generation: 1, schoolId: "ysu", status: "ready", error: null }),
+      },
+      router: { href: () => "/", push: vi.fn() },
+      i18n: { register: vi.fn() },
+      effect: vi.fn(),
+      query: {
+        registerPolicy,
+        source: (desc: { feature: string; slice: string; fetcher(p: unknown): Promise<unknown> }) => {
+          descriptors.push(desc)
+          return createObservableSource({ status: "idle", data: undefined, error: null, isLoading: false, isRefreshing: false, isStale: false, updatedAt: null, refresh: async () => undefined })
+        },
+      },
+    }
+    await ecardPlugin.apply(context as unknown as Parameters<typeof ecardPlugin.apply>[0], {})
+
+    expect(registerPolicy).toHaveBeenCalledWith("kindness.ecard:profile", { ttl: 3_600_000, persist: false })
+    const profileDesc = descriptors.find((d) => d.slice === "studentProfile")
+    expect(profileDesc?.feature).toBe("kindness.ecard:profile")
+    const providerWithFullInfo = defineSchoolProvider({
+      id: "ysu", name: "YSU", timeZone: "Asia/Shanghai",
+      slices: {
+        cas,
+        studentProfile: {
+          async getStudentInfo() {
+            return {
+              name: "林酸橙",
+              studentId: "2024000001",
+              department: "信息科学与工程学院",
+              major: "计算机科学与技术",
+              className: "计科24-1",
+              gender: "女",
+              phone: "13800000000",
+              email: "demo@example.edu.cn",
+              idCard: "130000200601010000",
+            } as never
+          },
+        },
+      },
+      async initialize() {}, async reset() {}, async logout() {}, async dispose() {}, async relogin() { return true },
+    })
+    await expect(profileDesc!.fetcher(providerWithFullInfo)).resolves.toEqual({
+      name: "林酸橙",
+      studentId: "2024000001",
+      department: "信息科学与工程学院",
+    })
   })
 })

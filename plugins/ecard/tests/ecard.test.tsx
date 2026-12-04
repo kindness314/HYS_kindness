@@ -351,6 +351,18 @@ describe("kindness.ecard", () => {
     }
   })
 
+  it("does not read the student profile when the balance request fails", () => {
+    const props = pageProps(account, { data: undefined, status: "error", error: new Error("offline") })
+    const readProfile = vi.fn()
+    const useStudentProfile: typeof props.useStudentProfile = (selector) => {
+      readProfile()
+      return props.useStudentProfile(selector)
+    }
+    const markup = renderToStaticMarkup(<EcardPage {...props} useStudentProfile={useStudentProfile} />)
+    expect(markup).toContain("Retry")
+    expect(readProfile).not.toHaveBeenCalled()
+  })
+
   it("renders the 1:1 YSU campus card with dynamic student profile and falls back to username", () => {
     const withProfile = renderToStaticMarkup(
       <EcardPage

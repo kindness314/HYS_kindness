@@ -1,8 +1,9 @@
 import { CreditCard } from "lucide-react"
 import manifest from "../manifest.json"
-import { hasSlice, requireSlice } from "@orahako/academic-sdk"
-import { definePlugin, validatePluginManifest } from "@orahako/sdk"
+import { hasSlice, requireSlice, type ProviderRuntimeSnapshot, type SessionSnapshot, type StudentInfo } from "@orahako/academic-sdk"
+import { createObservableSource, definePlugin, validatePluginManifest, type ObservableSource } from "@orahako/sdk"
 import { createLastResultQuery } from "../../shared/last-result-query"
+import { safeProviderError } from "../../shared/service-request"
 import { createEcardClient } from "./client"
 import { ecardDictionary, type EcardDictionary } from "./dictionary"
 import {
@@ -10,7 +11,7 @@ import {
   type EcardPageInject,
   type EcardPageProps,
 } from "./page"
-import type { EcardBalance, EcardSessionStatus } from "./types"
+import type { EcardBalance, EcardSessionStatus, EcardStudentProfile } from "./types"
 import {
   ECARD_BALANCE_WIDGET_ID,
   EcardSummaryWidget,
@@ -20,8 +21,16 @@ import {
 
 const ecardManifest = validatePluginManifest(manifest)
 export const ECARD_PLUGIN_ID = ecardManifest.id
+const ECARD_PROFILE_FEATURE = `${ECARD_PLUGIN_ID}:profile`
 
 const ONE_HOUR_TTL_MS = 1000 * 60 * 60
+const nullAvatar = createObservableSource<string | null>(null)
+
+declare module "@orahako/sdk" {
+  interface OrahakoServiceMap {
+    profile: { readonly avatarUrl: ObservableSource<string | null> }
+  }
+}
 
 export type {
   EcardBalance,
@@ -29,6 +38,7 @@ export type {
   EcardPageInject,
   EcardPageProps,
   EcardSessionStatus,
+  EcardStudentProfile,
   EcardSummaryWidgetInject,
   EcardSummaryWidgetProps,
 }
@@ -36,13 +46,14 @@ export type {
 export const ecardPlugin = definePlugin({
   manifest: ecardManifest,
   inject: ["ui", "router", "i18n", "provider", "session", "query"] as const,
-  optionalInject: ["overview"] as const,
+  optionalInject: ["overview", "profile"] as const,
   apply(ctx) {
-    const { ui, router, i18n, provider, session, query, overview } = ctx
+    const { ui, router, i18n, provider, session, query, overview, profile } = ctx
     i18n.register(ecardDictionary)
     let disposed = false
 
     query.registerPolicy(ECARD_PLUGIN_ID, { ttl: ONE_HOUR_TTL_MS, persist: false })
+    query.registerPolicy(ECARD_PROFILE_FEATURE, { ttl: ONE_HOUR_TTL_MS, persist: false })
     const ecardClient = createEcardClient(session, undefined, provider.state)
 
     const ecardSource = createLastResultQuery<EcardSessionStatus>(query.source, session.state, provider.state, {
@@ -60,6 +71,45 @@ export const ecardPlugin = definePlugin({
         )
       },
       fetcher: (activeProvider) => ecardClient.fetchBalance(requireSlice(activeProvider, "cas")),
+    })
+
+    function canQueryStudentProfile(auth: SessionSnapshot, runtime: ProviderRuntimeSnapshot): boolean {
+      return (
+        !disposed && auth.hasHydrated && auth.isAuthenticated && !auth.sessionExpired &&
+        Boolean(auth.username) && Boolean(auth.credential) && auth.activeSchoolId === runtime.schoolId &&
+        runtime.status === "ready" && runtime.provider?.id === "ysu" && hasSlice(runtime.provider, "studentProfile")
+      )
+    }
+
+    const studentProfileSource = query.source<EcardStudentProfile, "studentProfile">({
+      feature: ECARD_PROFILE_FEATURE,
+      slice: "studentProfile",
+      releaseOnInactive: true,
+      enabled: () => canQueryStudentProfile(session.getSnapshot(), provider.getSnapshot()),
+      async fetcher(activeProvider) {
+        const auth = session.getSnapshot()
+        const runtime = provider.getSnapshot()
+        if (!auth.username || runtime.provider !== activeProvider || !canQueryStudentProfile(auth, runtime)) return {}
+
+        let info: StudentInfo
+        try {
+          info = await requireSlice(activeProvider, "studentProfile").getStudentInfo()
+        } catch (error) {
+          throw safeProviderError(error, "一卡通学生资料查询失败")
+        }
+        const currentAuth = session.getSnapshot()
+        const currentRuntime = provider.getSnapshot()
+        if (!canQueryStudentProfile(currentAuth, currentRuntime) ||
+          currentAuth.username !== auth.username || currentAuth.credential !== auth.credential ||
+          currentRuntime.provider !== activeProvider || currentRuntime.generation !== runtime.generation ||
+          info.studentId !== auth.username) return {}
+
+        return {
+          ...(info.name !== undefined ? { name: info.name } : {}),
+          studentId: info.studentId,
+          ...(info.department !== undefined ? { department: info.department } : {}),
+        }
+      },
     })
     const pullRefresh = {
       onRefresh: ecardSource.refresh,
@@ -81,7 +131,10 @@ export const ecardPlugin = definePlugin({
             session: session.state,
             provider: provider.state,
             ecard: ecardSource,
+            studentProfile: studentProfileSource,
+            avatarUrl: profile?.avatarUrl ?? nullAvatar,
           },
+          openAvatar: () => router.push({ route: "avatar" }),
         }),
       },
       EcardPage

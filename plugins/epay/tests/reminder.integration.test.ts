@@ -7,7 +7,7 @@ import {
 } from "@orahako/sdk"
 import { toast } from "sonner"
 import { epayPlugin } from "../src"
-import { MIN_EPAY_CHECK_INTERVAL_MS } from "../src/store"
+import { MIN_EPAY_CHECK_INTERVAL_MS, type EpaySettingsStoreInstance } from "../src/store"
 
 const school = defineSchoolProvider({
   id: "ysu", name: "燕山大学", timeZone: "Asia/Shanghai",
@@ -82,9 +82,13 @@ async function mount({
     removeItem: async () => {},
   }
   const refresh = vi.fn(async () => ({ pending: { data: { records: [], unpaid: [] }, error: null } }))
+  let reminderSettings: EpaySettingsStoreInstance | undefined
   const context = {
     ui: { registerPage() {}, registerNavigation() {} },
-    slots: { inject() {} },
+    slots: {
+      inject(_key: string, register: () => void) { register() },
+      register({ store }: { store: EpaySettingsStoreInstance }) { reminderSettings = store },
+    },
     i18n: { register() {}, translator: (dictionary: Parameters<typeof createTranslator>[0]) => createTranslator(dictionary, () => locale) },
     storage: backends ?? { local: storage, secure: memoryBackend() },
     provider: { state: providerState, getSnapshot: providerState.getSnapshot },
@@ -98,6 +102,7 @@ async function mount({
   await plugin.apply(context as unknown as Parameters<typeof epayPlugin.apply>[0], {})
   return {
     refresh, sessionState, providerState, showToast, dismissToast, storage,
+    setNotifyEnabled: (enabled: boolean) => reminderSettings!.actions.setNotifyEnabled(enabled),
     requestedPaths: () => fetchWithJar.mock.calls.map(([, request]) => new URL(request.url).pathname),
     dispose: () => { for (const cleanup of cleanups.splice(0).reverse()) cleanup() },
   }
@@ -110,17 +115,15 @@ afterEach(() => {
 
 
 describe("production unpaid-fee reminder", () => {
-  it("reads the migrated web preference through the scoped host storage adapter", async () => {
+  it("reads the web preference through the scoped host storage adapter", async () => {
     vi.stubGlobal("document", new TestDocument())
     const rawLocalStorage = { getItem: vi.fn(() => null) }
     vi.stubGlobal("window", { localStorage: rawLocalStorage })
     const local = memoryBackend({ "epay-settings": optIn })
-    const read = vi.spyOn(local, "getItem")
     const app = await mount({ backends: { local, secure: memoryBackend() } })
     try {
       await flush()
       expect(rawLocalStorage.getItem).not.toHaveBeenCalled()
-      expect(read).toHaveBeenCalledExactlyOnceWith("epay-settings")
       expect(app.showToast).toHaveBeenCalledOnce()
     } finally {
       app.dispose()
@@ -164,9 +167,9 @@ describe("production unpaid-fee reminder", () => {
     const document = new TestDocument()
     vi.stubGlobal("document", document)
     vi.stubGlobal("window", { Capacitor: { isNativePlatform: () => true, getPlatform: () => "android" } })
-    const secure = memoryBackend()
+    const secure = memoryBackend({ "epay-settings": optIn })
     vi.spyOn(secure, "setItem").mockRejectedValueOnce(new Error("unavailable"))
-    const app = await mount({ backends: { local: memoryBackend({ "epay-settings": optIn }), secure } })
+    const app = await mount({ backends: { local: memoryBackend(), secure } })
     await flush()
     expect(app.showToast).toHaveBeenCalledOnce()
     document.setVisibility("hidden")
@@ -223,7 +226,7 @@ describe("production unpaid-fee reminder", () => {
   it("keeps a slow Android cooldown write from repeating an already shown reminder after remount", async () => {
     vi.stubGlobal("document", new TestDocument())
     vi.stubGlobal("window", { Capacitor: { isNativePlatform: () => true, getPlatform: () => "android" } })
-    const backends = { local: memoryBackend({ "epay-settings": optIn }), secure: memoryBackend() }
+    const backends = { local: memoryBackend(), secure: memoryBackend({ "epay-settings": optIn }) }
     const set = backends.secure.setItem
     const write = Promise.withResolvers<void>()
     vi.spyOn(backends.secure, "setItem").mockImplementationOnce(async (key, value) => {
@@ -429,14 +432,11 @@ describe("production unpaid-fee reminder", () => {
     await flush()
     expect(first.requestedPaths()).toEqual([])
     expect(await local.getItem("epay-settings")).toBe(JSON.stringify({ version: 3, state: { notifyEnabled: false } }))
-    first.dispose()
-    await local.setItem("epay-settings", optIn)
-
-    const optedIn = await mount({ backends })
+    await first.setNotifyEnabled(true)
     await flush()
-    expect(optedIn.requestedPaths()).toEqual(["/pay/allPay.html", "/pay/index.html"])
-    expect(optedIn.showToast).toHaveBeenCalledOnce()
-    optedIn.dispose()
+    expect(first.requestedPaths()).toEqual(["/pay/allPay.html", "/pay/index.html"])
+    expect(first.showToast).toHaveBeenCalledOnce()
+    first.dispose()
     expect(await secure.getItem(oldKey)).toBe(oldCooldown)
     expect(await secure.getItem("epay-reminder-cooldowns")).toBe(oldCooldown)
 

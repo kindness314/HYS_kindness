@@ -105,6 +105,85 @@ it("restores a shown reminder's cooldown without restoring an empty check", asyn
   next.settings.dispose()
 })
 
+it("keeps a saved Android opt-out across remount while the old local opt-in still exists", async () => {
+  const local = memory({ [settingsKey]: preference(true) })
+  const secure = memory()
+  const backends = { local, secure }
+  const { settings } = createEpayReminderStores(backends, true, () => now)
+  await flush()
+  expect(settings.source.getSnapshot().notifyEnabled).toBe(true)
+
+  vi.spyOn(secure, "setItem").mockRejectedValueOnce(new Error("unavailable"))
+  await settings.actions.setNotifyEnabled(false)
+  expect(settings.source.getSnapshot()).toMatchObject({ notifyEnabled: true, remindersPaused: true, failedNotifyEnabled: false })
+  await settings.actions.setNotifyEnabled(false)
+  expect(settings.source.getSnapshot()).toEqual({ notifyEnabled: false })
+  settings.dispose()
+
+  expect(await local.getItem(settingsKey)).toBe(preference(true))
+  const next = createEpayReminderStores(backends, true, () => now, {})
+  await flush()
+  expect(next.settings.source.getSnapshot()).toEqual({ notifyEnabled: false })
+  next.settings.dispose()
+})
+
+it("saves an Android opt-out while a cooldown write is pending", async () => {
+  const secure = memory({ [settingsKey]: preference(true) })
+  const { cooldowns, settings } = createEpayReminderStores({ local: memory(), secure }, true, () => now)
+  await flush()
+  const gate = Promise.withResolvers<void>()
+  const write = secure.setItem
+  vi.spyOn(secure, "setItem").mockImplementationOnce(async (key, value) => {
+    await gate.promise
+    await write(key, value)
+  })
+  const cooldown = cooldowns.recordShownReminder("account-a")
+  await flush()
+  const optOut = settings.actions.setNotifyEnabled(false)
+  await flush()
+  const savedWhileCooldownPending = await secure.getItem(settingsKey)
+  gate.resolve()
+  await Promise.all([cooldown, optOut])
+  expect(savedWhileCooldownPending).toBe(preference(false))
+  settings.dispose()
+})
+
+it("waits for durable migration before using an older Android opt-in", async () => {
+  const local = memory({ [settingsKey]: preference(true) })
+  const secure = memory()
+  vi.spyOn(secure, "setItem").mockRejectedValueOnce(new Error("unavailable"))
+  const { settings, retryHydration } = createEpayReminderStores({ local, secure }, true, () => now)
+  await flush()
+  expect(settings.hydrated.getSnapshot()).toBe(false)
+  expect(settings.source.getSnapshot()).toEqual({ notifyEnabled: false, hydrationFailed: true })
+  retryHydration()
+  await flush()
+  expect(settings.hydrated.getSnapshot()).toBe(true)
+  expect(settings.source.getSnapshot()).toEqual({ notifyEnabled: true })
+  settings.dispose()
+})
+
+it("retries a rejected secure read without falling back to an older Android opt-in", async () => {
+  const local = memory({ [settingsKey]: preference(true) })
+  const secure = memory({ [settingsKey]: preference(false) })
+  const read = secure.getItem
+  let blocked = true
+  vi.spyOn(secure, "getItem").mockImplementation(async (key) => {
+    if (blocked && key === settingsKey) throw new Error("unavailable")
+    return read(key)
+  })
+  const { settings, retryHydration } = createEpayReminderStores({ local, secure }, true, () => now)
+  await flush()
+  expect(settings.hydrated.getSnapshot()).toBe(false)
+  expect(settings.source.getSnapshot()).toEqual({ notifyEnabled: false, hydrationFailed: true })
+  blocked = false
+  retryHydration()
+  await flush()
+  expect(settings.hydrated.getSnapshot()).toBe(true)
+  expect(settings.source.getSnapshot()).toEqual({ notifyEnabled: false })
+  settings.dispose()
+})
+
 it.each([true, false])("requires a new opt-in after upgrading v2 notifyEnabled=%s", async (notifyEnabled) => {
   const local = memory({ [settingsKey]: JSON.stringify({ version: 2, state: { notifyEnabled } }) })
   const storage = { local, secure: memory() }

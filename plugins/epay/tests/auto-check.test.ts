@@ -221,8 +221,8 @@ describe("Android reminder delivery during cooldown persistence", () => {
     now = Date.now()
     firstWrite = Promise.withResolvers<void>()
     let gateFirstWrite = true
-    const local = new Map([["epay-settings", JSON.stringify({ version: 3, state: { notifyEnabled: true } })]])
-    const secure = new Map<string, string>()
+    const local = new Map<string, string>()
+    const secure = new Map([["epay-settings", JSON.stringify({ version: 3, state: { notifyEnabled: true } })]])
     storage = {
       local: {
         getItem: async (key) => local.get(key) ?? null,
@@ -232,7 +232,7 @@ describe("Android reminder delivery during cooldown persistence", () => {
       secure: {
         getItem: async (key) => secure.get(key) ?? null,
         async setItem(key, value) {
-          if (gateFirstWrite) {
+          if (key === "epay-shown-reminder-cooldowns" && gateFirstWrite) {
             gateFirstWrite = false
             await firstWrite.promise
           }
@@ -437,7 +437,7 @@ describe("Android reminder delivery during cooldown persistence", () => {
   })
 
   it("suppresses delivery immediately when saving an opt-out fails", async () => {
-    vi.spyOn(storage.local, "setItem").mockRejectedValueOnce(new Error("local storage unavailable"))
+    vi.spyOn(storage.secure, "setItem").mockRejectedValueOnce(new Error("secure storage unavailable"))
     const { checker, settings, dispose } = await mount()
     const result = Promise.withResolvers<EpayRecord[]>()
     fetchPending.mockReturnValueOnce(result.promise)

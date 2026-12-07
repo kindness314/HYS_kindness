@@ -1,15 +1,15 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 import { createObservableSource, createTranslator, SimpleCookieJar, type HttpResponse } from "@orahako/sdk"
-import { defineSchoolProvider, type ProviderRuntimeSnapshot, type QuerySnapshot, type SessionService, type SessionSnapshot } from "@orahako/academic-sdk"
+import { defineSchoolProvider, type ProviderRuntimeSnapshot, type QueryDescriptor, type QuerySnapshot, type SessionService, type SessionSnapshot } from "@orahako/academic-sdk"
 import type * as UiPrimitives from "@orahako/ui-primitives"
 import manifest from "../manifest.json"
 import ecardPlugin from "../src"
 import { createEcardClient, ECARD_BASE_URL, ECARD_BALANCE_PATH, ECARD_SERVICE_PATH, toEcardBalance } from "../src/client"
 import { ecardDictionary } from "../src/dictionary"
-import { EcardPage } from "../src/page"
+import { EcardPage, type EcardPageInject } from "../src/page"
 import { EcardSummaryWidget } from "../src/widget"
-import type { EcardSessionStatus } from "../src/types"
+import type { EcardSessionStatus, EcardStudentProfile } from "../src/types"
 
 const { useIsMobile } = vi.hoisted(() => ({ useIsMobile: vi.fn(() => false) }))
 vi.mock("@orahako/ui-primitives", async (importOriginal) => ({
@@ -56,6 +56,9 @@ function pageProps(session = account, query: Partial<QuerySnapshot<EcardSessionS
     useProvider: hook<ProviderRuntimeSnapshot>({ provider: school, schoolId: "ysu", status: "ready", error: null, generation: 1 }),
     useEcard: hook<QuerySnapshot<EcardSessionStatus>>({ status: "success", data: { ready: true, balance: card }, error: null,
       isLoading: false, isRefreshing: false, isStale: false, updatedAt: null, refresh: async () => undefined, ...query }),
+    useStudentProfile: hook<QuerySnapshot<EcardStudentProfile>>({ status: "idle", data: undefined, error: null,
+      isLoading: false, isRefreshing: false, isStale: false, updatedAt: null, refresh: async () => undefined }),
+    useAvatarUrl: hook<string | null>(null),
   }
 }
 
@@ -399,5 +402,120 @@ describe("kindness.ecard", () => {
       expect(markup).toContain("Student ID unavailable")
       expect(markup).not.toContain("128.60")
     }
+  })
+
+  it("only reads the student profile when the wallet is rendered", () => {
+    const props = pageProps(account, { data: undefined, status: "error", error: new Error("offline") })
+    const readProfile = vi.fn()
+    const useStudentProfile: typeof props.useStudentProfile = (selector) => {
+      readProfile()
+      return props.useStudentProfile(selector)
+    }
+    const markup = renderToStaticMarkup(<EcardPage {...props} useStudentProfile={useStudentProfile} />)
+    expect(markup).toContain("Retry")
+    expect(readProfile).not.toHaveBeenCalled()
+  })
+
+  it("renders the YSU wallet, balance, details and optional avatar", () => {
+    const profileAccount = { ...account, username: "2024000001" }
+    const props = pageProps(profileAccount, { updatedAt: 1_800_000_000_000 })
+    const avatarUrl = "data:image/png;base64,fixture"
+    const markup = renderToStaticMarkup(
+      <EcardPage
+        {...props}
+        useStudentProfile={hook<QuerySnapshot<EcardStudentProfile>>({
+          ...props.useStudentProfile(),
+          status: "success",
+          data: { name: "林酸橙", studentId: profileAccount.username, department: "信息科学与工程学院" },
+        })}
+        useAvatarUrl={hook(avatarUrl)}
+        openAvatar={() => undefined}
+      />
+    )
+    for (const text of [
+      'data-ecard-wallet-card=""', 'data-ecard-balance-card=""', 'data-ecard-details-card=""',
+      'viewBox="0 0 856 540"', "Updated", "林酸橙", "2024000001", "信息科学与工程学院", avatarUrl, "设置自定义头像",
+    ]) expect(markup).toContain(text)
+    const fallback = renderToStaticMarkup(<EcardPage {...props} />)
+    expect(fallback).toContain('data-ecard-wallet-card=""')
+    expect(fallback).toContain(profileAccount.username)
+    expect(fallback).not.toContain(avatarUrl)
+
+    const switched = renderToStaticMarkup(
+      <EcardPage {...pageProps()}
+        useStudentProfile={hook<QuerySnapshot<EcardStudentProfile>>({
+          ...props.useStudentProfile(),
+          status: "success",
+          data: { name: "林酸橙", studentId: profileAccount.username, department: "信息科学与工程学院" },
+        })}
+      />
+    )
+    expect(switched).toContain(account.username)
+    expect(switched).not.toContain(profileAccount.username)
+    expect(switched).not.toContain("林酸橙")
+    expect(switched).not.toContain("信息科学与工程学院")
+  })
+
+  it("queries only the current student's minimal profile under a dedicated non-persistent policy", async () => {
+    const registerPolicy = vi.fn()
+    const registerPage = vi.fn<(spec: { inject(): EcardPageInject }) => void>()
+    const push = vi.fn()
+    const avatarUrl = createObservableSource<string | null>("data:image/png;base64,fixture")
+    const profileAccount = { ...account, username: "2024000001" }
+    const sessionState = createObservableSource(profileAccount as SessionSnapshot)
+    const profileInfo = {
+      name: "林酸橙", studentId: profileAccount.username, department: "信息科学与工程学院",
+      major: "计算机科学与技术", className: "计科24-1", gender: "女",
+      phone: "fixture-phone", email: "fixture-email", idCard: "fixture-id",
+    }
+    const getStudentInfo = vi.fn(async () => profileInfo)
+    const providerWithFullInfo = defineSchoolProvider({
+      ...school, slices: { cas, studentProfile: { getStudentInfo } },
+    })
+    const providerState = createObservableSource<ProviderRuntimeSnapshot>({
+      provider: providerWithFullInfo, generation: 1, schoolId: "ysu", status: "ready", error: null,
+    })
+    const descriptors: QueryDescriptor<unknown>[] = []
+    const context = {
+      ui: { registerPage, registerNavigation: vi.fn() },
+      session: { state: sessionState, getSnapshot: sessionState.getSnapshot },
+      provider: { state: providerState, getSnapshot: providerState.getSnapshot },
+      router: { push }, profile: { avatarUrl }, i18n: { register: vi.fn() }, effect: vi.fn(),
+      query: {
+        registerPolicy,
+        source: (descriptor: QueryDescriptor<unknown>) => {
+          descriptors.push(descriptor)
+          return createObservableSource(pageProps().useStudentProfile())
+        },
+      },
+    }
+    await ecardPlugin.apply(context as unknown as Parameters<typeof ecardPlugin.apply>[0], {})
+
+    const { hooks, openAvatar } = registerPage.mock.calls[0]![0].inject()
+    expect(hooks.avatarUrl.getSnapshot()).toBe(avatarUrl.getSnapshot())
+    openAvatar?.()
+    expect(push).toHaveBeenCalledWith({ route: "avatar" })
+    expect(getStudentInfo).not.toHaveBeenCalled()
+    expect(registerPolicy).toHaveBeenCalledWith("kindness.ecard:profile", { ttl: 3_600_000, persist: false })
+    const descriptor = descriptors.find((candidate) => candidate.slice === "studentProfile")!
+    expect(descriptor).toMatchObject({ feature: "kindness.ecard:profile", releaseOnInactive: true })
+    const enabled = descriptor.enabled as () => boolean
+    expect(enabled()).toBe(true)
+    await expect(descriptor.fetcher(providerWithFullInfo)).resolves.toEqual({
+      name: "林酸橙", studentId: "2024000001", department: "信息科学与工程学院",
+    })
+
+    getStudentInfo.mockResolvedValueOnce({ ...profileInfo, studentId: "2024000002" })
+    await expect(descriptor.fetcher(providerWithFullInfo)).resolves.toEqual({})
+    getStudentInfo.mockResolvedValueOnce({ ...profileInfo, studentId: "" })
+    await expect(descriptor.fetcher(providerWithFullInfo)).resolves.toEqual({})
+
+    getStudentInfo.mockRejectedValueOnce(new Error("private-response-fixture"))
+    await expect(descriptor.fetcher(providerWithFullInfo)).rejects.toMatchObject({ message: "一卡通学生资料查询失败" })
+
+    const pending = descriptor.fetcher(providerWithFullInfo)
+    sessionState.set({ ...profileAccount, sessionExpired: true })
+    expect(enabled()).toBe(false)
+    await expect(pending).resolves.toEqual({})
   })
 })

@@ -15,6 +15,7 @@ interface CooldownCoordinator {
   checks: Map<string, number>
   emptyChecks?: Map<string, number>
   queue: Promise<void>
+  preferenceQueue?: Promise<void>
 }
 
 const realm = globalThis as typeof globalThis & {
@@ -94,9 +95,9 @@ export function createEpayReminderStores(
   now = Date.now,
   hostScope?: object,
 ): EpayReminderStores {
-  // The host adapter owns namespacing, durable writes, and built-in preference migration.
   const local = storage?.local
   const nativeStorage = persistCooldowns ? storage?.secure : undefined
+  const preferences = nativeStorage ?? local
   const scopeKey = nativeStorage && (hostScope ?? nativeStorage)
   const coordinator: CooldownCoordinator = (scopeKey && coordinators.get(scopeKey)) ?? {
     checks: new Map<string, number>(),
@@ -105,7 +106,7 @@ export function createEpayReminderStores(
   if (scopeKey) coordinators.set(scopeKey, coordinator)
   const emptyChecks = nativeStorage ? (coordinator.emptyChecks ??= new Map<string, number>()) : undefined
   const source = createObservableSource<EpaySettingsState>({ notifyEnabled: false })
-  const hydrated = createObservableSource(!local)
+  const hydrated = createObservableSource(!preferences)
   let disposed = false
   let resumeRead: (() => void) | undefined
 
@@ -115,9 +116,10 @@ export function createEpayReminderStores(
     resume?.()
   }
 
-  function enqueue<T>(operation: () => Promise<T>): Promise<T> {
-    const result = coordinator.queue.then(operation)
-    coordinator.queue = result.then(() => {}, () => {})
+  function enqueue<T>(operation: () => Promise<T>, queue: "queue" | "preferenceQueue" = "queue"): Promise<T> {
+    if (!nativeStorage) return operation()
+    const result = (coordinator[queue] ?? Promise.resolve()).then(operation)
+    coordinator[queue] = result.then(() => {}, () => {})
     return result
   }
 
@@ -147,37 +149,42 @@ export function createEpayReminderStores(
     },
   }
 
-  async function restoreSettings(backend: NonNullable<typeof local>) {
+  async function restoreSettings(backend: NonNullable<typeof preferences>) {
+    if (disposed) return
     const raw = await backend.getItem(SETTINGS_KEY)
     if (disposed) return
-    const saved = parseRecord(raw)
-    if (nativeStorage) {
-      await enqueue(async () => {
-        if (disposed) return
-        const secureRaw = await nativeStorage.getItem(COOLDOWN_KEY)
-        const checks = recentChecks(secureRaw, now())
-        const sanitized = checks.size ? JSON.stringify(Object.fromEntries(checks)) : null
-        if (sanitized !== secureRaw) {
-          if (sanitized === null) await nativeStorage.removeItem(COOLDOWN_KEY)
-          else await nativeStorage.setItem(COOLDOWN_KEY, sanitized)
-        }
-        coordinator.checks = checks
-      })
-    }
+    // An existing secure value takes precedence over the previous local preference.
+    const legacyStorage = nativeStorage && raw === null ? local : undefined
+    const saved = parseRecord(legacyStorage ? await legacyStorage.getItem(SETTINGS_KEY) : raw)
     if (disposed) return
     // Earlier versions could store an enabled default as though the user had opted in.
-    if (saved.version === 1 || saved.version === 2) {
-      await backend.setItem(SETTINGS_KEY, encodeSettings(false))
+    if ((saved.version === 1 || saved.version === 2) && (legacyStorage || !nativeStorage)) {
+      await (legacyStorage ?? backend).setItem(SETTINGS_KEY, encodeSettings(false))
     }
+    const notifyEnabled = saved.version === SETTINGS_VERSION && readRecord(saved.state).notifyEnabled === true
+    if (!disposed && legacyStorage) await backend.setItem(SETTINGS_KEY, encodeSettings(notifyEnabled))
     if (disposed) return
-    source.set({ notifyEnabled: saved.version === SETTINGS_VERSION && readRecord(saved.state).notifyEnabled === true })
+    source.set({ notifyEnabled })
     hydrated.set(true)
   }
 
-  async function hydrate(backend: NonNullable<typeof local>) {
+  async function hydrate(backend: NonNullable<typeof preferences>) {
     while (!disposed) {
       try {
-        await restoreSettings(backend)
+        if (nativeStorage) {
+          await enqueue(async () => {
+            if (disposed) return
+            const secureRaw = await nativeStorage.getItem(COOLDOWN_KEY)
+            const checks = recentChecks(secureRaw, now())
+            const sanitized = checks.size ? JSON.stringify(Object.fromEntries(checks)) : null
+            if (sanitized !== secureRaw) {
+              if (sanitized === null) await nativeStorage.removeItem(COOLDOWN_KEY)
+              else await nativeStorage.setItem(COOLDOWN_KEY, sanitized)
+            }
+            coordinator.checks = checks
+          })
+        }
+        await enqueue(() => restoreSettings(backend), "preferenceQueue")
         return
       } catch {
         if (disposed) return
@@ -200,7 +207,9 @@ export function createEpayReminderStores(
         const remindersPaused = !next
         source.set({ notifyEnabled, remindersPaused, saving: true })
         try {
-          if (local) await local.setItem(SETTINGS_KEY, encodeSettings(next))
+          if (preferences) {
+            await enqueue(() => preferences.setItem(SETTINGS_KEY, encodeSettings(next)), "preferenceQueue")
+          }
         } catch {
           if (!disposed) source.set({ notifyEnabled, remindersPaused, failedNotifyEnabled: next })
           return
@@ -213,6 +222,6 @@ export function createEpayReminderStores(
       retryHydration()
     },
   }
-  if (local) void hydrate(local)
+  if (preferences) void hydrate(preferences)
   return { settings, cooldowns, retryHydration }
 }

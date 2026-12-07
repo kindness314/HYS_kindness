@@ -8,7 +8,7 @@
   "styles": ["dist/index.css"],
   "minAppVersion": "0.15.0-canary.8",
   "author": "kindness314",
-  "homepage": "https://github.com/kindness314/HYS_kindness/tree/main/plugins/campus-shell",
+  "homepage": "https://github.com/kindness314/HYS_kindness/tree/release/campus-1.0.0/plugins/campus-shell",
   "categories": ["shell"],
   "description": "五栏校园界面，接入酸橙盒课表、日程通知和现代文学好句。",
   "inject": ["ui", "slots", "router", "navigation", "i18n", "storage", "assets", "settings"],

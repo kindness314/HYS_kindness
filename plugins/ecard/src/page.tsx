@@ -7,7 +7,7 @@ import {
   type QuerySnapshot,
   type SessionSnapshot,
 } from "@orahako/academic-sdk"
-import type { EcardSessionStatus } from "./types"
+import type { EcardSessionStatus, EcardStudentProfile } from "./types"
 import type { DerivedComponentProps, ObservableSource, SlotComponent } from "@orahako/sdk"
 import {
   Alert,
@@ -22,13 +22,17 @@ import {
   Skeleton,
 } from "@orahako/ui-primitives"
 import type { EcardDictionary } from "./dictionary"
+import { YsuCampusCardSvg } from "./campus-card-svg"
 
 export interface EcardPageInject {
   readonly hooks: {
     readonly session: ObservableSource<SessionSnapshot>
     readonly provider: ObservableSource<ProviderRuntimeSnapshot>
     readonly ecard: ObservableSource<QuerySnapshot<EcardSessionStatus>>
+    readonly studentProfile: ObservableSource<QuerySnapshot<EcardStudentProfile>>
+    readonly avatarUrl: ObservableSource<string | null>
   }
+  readonly openAvatar?: () => void
 }
 
 export type EcardPageProps = DerivedComponentProps<
@@ -172,50 +176,87 @@ export const EcardPage: SlotComponent<EcardPageProps> = (props) => {
   }
 
   return (
-    <div className="flex flex-col gap-4" data-ecard-page="">
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-5" data-ecard-page="">
       {(errorMessage || ecardQuery.isStale) && (
         <Alert variant={errorMessage ? "destructive" : "default"}>
           <AlertDescription>{errorMessage ?? t("widget.staleShort")}</AlertDescription>
         </Alert>
       )}
 
-      <Card className="overflow-hidden py-0">
-        <div className="bg-gradient-to-br from-primary/15 to-primary/5 p-6">
+      <CampusCard
+        useStudentProfile={props.useStudentProfile}
+        useAvatarUrl={props.useAvatarUrl}
+        openAvatar={props.openAvatar}
+        username={session.username ?? ""}
+      />
+
+      <Card className="px-6 py-5" data-ecard-balance-card="">
+        <div>
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <CreditCard className="size-4" />
             <span>{t("ecard.balance")}</span>
           </div>
-          <p className="mt-3 text-4xl font-bold tabular-nums">
+          <p className="mt-2.5 text-4xl font-bold tracking-tight tabular-nums whitespace-nowrap">
             ¥{balance.balance.toFixed(2)}
             <span className="ml-2 text-base font-normal text-muted-foreground">
               {t("ecard.balanceUnit")}
             </span>
           </p>
-        </div>
-        <CardContent className="flex flex-col divide-y divide-border/50 px-5 py-1">
-          {balance.cardNumberEnding && (
-            <div className="flex items-center justify-between py-3 text-sm">
-              <span className="text-muted-foreground">{t("ecard.cardNo")}</span>
-              <span className="font-mono">•••• {balance.cardNumberEnding}</span>
-            </div>
-          )}
-          <div className="flex items-center justify-between py-3 text-sm">
-            <span className="text-muted-foreground">{t("ecard.validUntil")}</span>
-            <span>{balance.availableDate}</span>
-          </div>
-          <div className="flex items-center justify-between py-3 text-sm">
-            <span className="text-muted-foreground">{t("ecard.cardStatus")}</span>
-            <span>{balance.cardStatusName}</span>
-          </div>
           {updatedAt !== null && (
-            <p className="py-2.5 text-xs text-muted-foreground">
+            <p className="mt-2 text-xs text-muted-foreground">
               {t("ecard.updatedAt", {
                 time: new Date(updatedAt).toLocaleString(locale === "zh" ? "zh-CN" : "en-US"),
               })}
             </p>
           )}
+        </div>
+      </Card>
+
+      <Card className="overflow-hidden py-0" data-ecard-details-card="">
+        <CardContent className="flex flex-col divide-y divide-border/50 px-5 py-1">
+          {balance.cardNumberEnding && (
+            <div className="flex items-center justify-between py-3.5 text-sm">
+              <span className="text-muted-foreground">{t("ecard.cardNo")}</span>
+              <span className="font-mono font-medium">•••• {balance.cardNumberEnding}</span>
+            </div>
+          )}
+          <div className="flex items-center justify-between py-3.5 text-sm">
+            <span className="text-muted-foreground">{t("ecard.validUntil")}</span>
+            <span className="font-medium">{balance.availableDate}</span>
+          </div>
+          <div className="flex items-center justify-between py-3.5 text-sm">
+            <span className="text-muted-foreground">{t("ecard.cardStatus")}</span>
+            <span className="font-medium">{balance.cardStatusName}</span>
+          </div>
         </CardContent>
       </Card>
+    </div>
+  )
+}
+
+function CampusCard({
+  useStudentProfile,
+  useAvatarUrl,
+  openAvatar,
+  username,
+}: Pick<EcardPageProps, "useStudentProfile" | "useAvatarUrl" | "openAvatar"> & {
+  readonly username: string
+}) {
+  const profile = useStudentProfile().data
+  const student = profile?.studentId === username ? profile : undefined
+  const avatarUrl = useAvatarUrl()
+
+  return (
+    <div className="mx-auto w-full max-w-[440px]" data-ecard-wallet-card="">
+      <div className="overflow-hidden rounded-[18px] shadow-[0_18px_40px_-14px_rgba(24,86,153,0.32),0_3px_10px_rgba(15,23,42,0.08)] ring-1 ring-black/8 transition-transform duration-300 hover:-translate-y-0.5 dark:shadow-[0_18px_44px_-12px_rgba(0,0,0,0.65)] dark:ring-white/15">
+        <YsuCampusCardSvg
+          name={student?.name}
+          studentId={username}
+          department={student?.department}
+          avatarUrl={avatarUrl}
+          onAvatarClick={openAvatar}
+        />
+      </div>
     </div>
   )
 }

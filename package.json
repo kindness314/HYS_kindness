@@ -13,8 +13,8 @@
     "test": "vitest run plugins"
   },
   "dependencies": {
-    "@orahako/sdk": "0.1.2",
-    "@orahako/academic-sdk": "0.1.2",
+    "@orahako/academic-sdk": "0.3.4",
+    "@orahako/sdk": "0.3.4",
     "@orahako/ui-primitives": "0.1.2",
     "lucide-react": "^1.17.0",
     "react": "^19.2.6",

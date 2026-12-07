@@ -5,14 +5,13 @@ import {
   isProviderError,
   ProviderError,
   ProviderErrorCode,
-  type CasServiceTicket,
   type CasSlice,
   type ProviderRuntimeSnapshot,
   type CookieJar,
   type SessionService,
 } from "@orahako/academic-sdk"
 import { headerSingle, type HttpResponse, type ObservableSource } from "@orahako/sdk"
-import { fetchServicePage, readResponseText, safeProviderError, ServiceRequestError, ticketHandoff } from "../../shared/service-request"
+import { handoffServicePage, readResponseText, safeProviderError, ServiceRequestError } from "../../shared/service-request"
 import type { EcardBalance, EcardSessionStatus } from "./types"
 
 export const ECARD_BASE_URL = "https://ehall.ysu.edu.cn"
@@ -197,22 +196,14 @@ export function createEcardClient(
     }
 
     const promise = (async () => {
-      let handoff: CasServiceTicket
-      try {
-        handoff = await cas.acquireServiceTicket(`${ECARD_BASE_URL}${ECARD_SERVICE_PATH}`)
-      } catch (error) {
-        throw safeProviderError(error, "一卡通 CAS 认证失败")
-      }
-      assertSameSession(targetJar, identity)
-      const url = ticketHandoff(handoff, ECARD_BASE_URL, ECARD_SERVICE_PATH)
-      const { response: resp } = await fetchServicePage(
-        (request) => session.fetchWithJar(targetJar, request), url, timeoutMs, (destination) => {
+      const { response: resp } = await handoffServicePage(
+        cas, session, targetJar, new URL(`${ECARD_BASE_URL}${ECARD_SERVICE_PATH}`), timeoutMs, (destination) => {
           assertSameSession(targetJar, identity)
           if (isCasLoginUrl(destination)) throw new EcardNotLoggedInError("ecard CAS handshake requires login")
           if (destination.origin !== ECARD_BASE_URL || destination.pathname !== ECARD_SERVICE_PATH) {
             throw new EcardProtocolError("ecard CAS handshake left the service endpoint")
           }
-        },
+        }, "一卡通 CAS 认证失败",
       )
       assertSameSession(targetJar, identity)
       if (resp.status === 401 || resp.status === 403) {

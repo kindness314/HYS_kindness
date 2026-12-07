@@ -5,13 +5,12 @@ import {
   isProviderError,
   ProviderError,
   ProviderErrorCode,
-  type CasServiceTicket,
   type CasSlice,
   type CookieJar,
   type SessionService,
   type SessionSnapshot,
 } from "@orahako/academic-sdk"
-import { fetchServicePage, readResponseText, safeProviderError, ServiceRequestError, serviceUrl, ticketHandoff } from "../../shared/service-request"
+import { fetchServicePage, handoffServicePage, readResponseText, safeProviderError, ServiceRequestError, serviceUrl } from "../../shared/service-request"
 import type { EpayHistory, EpayPending, EpayRecord, EpayRecordStatus, EpaySection, EpaySessionStatus } from "./types"
 
 export const EPAY_BASE_URL = "https://epay.ysu.edu.cn"
@@ -481,18 +480,19 @@ export function createEpayClient(
     return target
   }
 
-  async function requestText(target: EpayConnection, url: URL, label: string, expectedPath: string): Promise<string> {
+  async function requestText(target: EpayConnection, url: URL, label: string, authenticate = false): Promise<string> {
     assertCurrent(target)
     try {
-      const { response, url: finalUrl } = await fetchServicePage(
-        (request) => session.fetchWithJar(target.jar, request), url, timeoutMs, (destination) => {
-          assertCurrent(target)
-          if (isLoginUrl(destination)) throw new EpayNotLoggedInError(`${label} requires login`)
-          if (destination.origin !== EPAY_BASE_URL || destination.pathname !== expectedPath) {
-            throw new EpayProtocolError(`${label} left the payment endpoint`)
-          }
-        },
-      )
+      const checkUrl = (destination: URL) => {
+        assertCurrent(target)
+        if (isLoginUrl(destination)) throw new EpayNotLoggedInError(`${label} requires login`)
+        if (destination.origin !== EPAY_BASE_URL || destination.pathname !== url.pathname) {
+          throw new EpayProtocolError(`${label} left the payment endpoint`)
+        }
+      }
+      const { response, url: finalUrl } = authenticate
+        ? await handoffServicePage(target.cas, session, target.jar, url, timeoutMs, checkUrl, "缴费 CAS 认证失败")
+        : await fetchServicePage(session, target.jar, url, timeoutMs, checkUrl)
       if (response.status === 401 || response.status === 403) {
         throw new EpayNotLoggedInError(`${label} returned HTTP ${response.status}`)
       }
@@ -512,17 +512,7 @@ export function createEpayClient(
 
   function ensureAuthorized(target: EpayConnection): Promise<void> {
     if (target.authorization) return target.authorization
-    const authorization = (async () => {
-      let handoff: CasServiceTicket
-      try {
-        handoff = await target.cas.acquireServiceTicket(`${EPAY_BASE_URL}${EPAY_SERVICE_PATH}`)
-      } catch (error) {
-        throw safeProviderError(error, "缴费 CAS 认证失败")
-      }
-      assertCurrent(target)
-      const url = ticketHandoff(handoff, EPAY_BASE_URL, EPAY_SERVICE_PATH)
-      await requestText(target, url, "epay CAS handshake", EPAY_SERVICE_PATH)
-    })()
+    const authorization = requestText(target, new URL(`${EPAY_BASE_URL}${EPAY_SERVICE_PATH}`), "epay CAS handshake", true).then(() => {})
     target.authorization = authorization
     void authorization.catch(() => {
       if (target.authorization === authorization) target.authorization = null
@@ -536,7 +526,7 @@ export function createEpayClient(
       const authorization = ensureAuthorized(target)
       try {
         await authorization
-        const text = await requestText(target, serviceUrl(`${EPAY_BASE_URL}${path}`), "payment page", path)
+        const text = await requestText(target, serviceUrl(`${EPAY_BASE_URL}${path}`), "payment page")
         const data = extractDObject(text)
         const query = asRecord(data?.queryResult)
         if (!Array.isArray(query.rows)) {

@@ -85,6 +85,7 @@ export const ecardPlugin = definePlugin({
       feature: ECARD_PROFILE_FEATURE,
       slice: "studentProfile",
       releaseOnInactive: true,
+      requireActiveSession: true,
       enabled: () => canQueryStudentProfile(session.getSnapshot(), provider.getSnapshot()),
       async fetcher(activeProvider) {
         const auth = session.getSnapshot()

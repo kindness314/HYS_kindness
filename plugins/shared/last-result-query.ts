@@ -23,7 +23,7 @@ export function createLastResultQuery<T>(
   let unwatch: (() => void) | undefined
   let revision = 0
   let disposed = false
-  // An expiry can leave the host's successful cache entry under the same key.
+  // Older hosts can leave a successful cache entry under the same key after expiry.
   let awaitingFreshData = false
 
   function clearHistory() {
@@ -86,7 +86,7 @@ export function createLastResultQuery<T>(
     }
   }
 
-  const source = createSource({ ...descriptor, async fetcher(activeProvider) {
+  const source = createSource({ ...descriptor, requireActiveSession: true, async fetcher(activeProvider) {
     checkOwner()
     // A passive source may first expose the previous success when the next
     // refresh starts. The host retains that data while refreshing.

@@ -15,8 +15,20 @@ export interface EpayRecord {
 
 export type EpayRecordStatus = "paid" | "unpaid" | "closed" | "expired" | "unknown"
 
-export interface EpaySessionStatus {
-  ready: boolean
+export interface EpayPending {
   records: EpayRecord[]
   unpaid: EpayRecord[]
+}
+
+export interface EpayHistory {
+  records: EpayRecord[]
+  complete: boolean
+  conflictingIds?: string[]
+}
+
+export type EpaySection<T> = { data: T; error: null } | { data: null; error: Error }
+
+export interface EpaySessionStatus {
+  pending: EpaySection<EpayPending>
+  history: EpaySection<EpayHistory>
 }

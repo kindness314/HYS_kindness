@@ -8,7 +8,9 @@ import type { EpaySettingsStoreInstance } from "./store"
 export interface EpayNotificationSettingsInject {
   readonly hooks: {
     readonly provider: ObservableSource<ProviderRuntimeSnapshot>
+    readonly settingsHydrated: ObservableSource<boolean>
   }
+  readonly retryHydration?: () => void
 }
 
 export type EpayNotificationSettingsProps = DerivedComponentProps<
@@ -22,9 +24,12 @@ export type EpayNotificationSettingsProps = DerivedComponentProps<
 export const EpayNotificationSettings: SlotComponent<EpayNotificationSettingsProps> = (props) => {
   const { t, useStore, actions } = props
   const providerSnap = props.useProvider()
-  const notifyEnabled = useStore((s) => s.notifyEnabled)
+  const hydrated = props.useSettingsHydrated()
+  const snapshot = useStore((s) => s)
+  const notifyEnabled = snapshot.notifyEnabled
+  const failedChoice = snapshot.failedNotifyEnabled
 
-  if (providerSnap.provider?.id !== "ysu" || !hasSlice(providerSnap.provider, "cas")) {
+  if ((!hydrated && !snapshot.hydrationFailed) || providerSnap.provider?.id !== "ysu" || !hasSlice(providerSnap.provider, "cas")) {
     return null
   }
 
@@ -39,9 +44,21 @@ export const EpayNotificationSettings: SlotComponent<EpayNotificationSettingsPro
             <span className="text-[15px] md:text-sm">{t("epay.remindLabel")}</span>
             <span className="text-xs text-muted-foreground">{t("epay.remindDesc")}</span>
           </div>
+          {(failedChoice !== undefined || snapshot.hydrationFailed) && (
+            <div className="flex flex-col items-end gap-1 text-xs text-destructive">
+              <span role="alert">{t(snapshot.hydrationFailed ? "epay.remindReadFailed" : "epay.remindSaveFailed")}</span>
+              <button type="button" className="underline" onClick={() => {
+                if (snapshot.hydrationFailed) props.retryHydration?.()
+                else if (failedChoice !== undefined) void actions.setNotifyEnabled(failedChoice)
+              }}>
+                {t("epay.retry")}
+              </button>
+            </div>
+          )}
           <Switch
             aria-label={t("epay.remindLabel")}
             checked={notifyEnabled}
+            disabled={!hydrated || snapshot.saving}
             onCheckedChange={actions.setNotifyEnabled}
           />
         </div>

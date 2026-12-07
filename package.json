@@ -4,9 +4,11 @@
   "type": "module",
   "license": "GPL-3.0-only",
   "scripts": {
-    "build": "npm run build:ecard && npm run build:epay",
-    "build:ecard": "orahako pack plugins/ecard artifacts/kindness.ecard.zip",
-    "build:epay": "orahako pack plugins/epay artifacts/kindness.epay.zip",
+    "build": "npm run build:ecard && npm run build:epay && npm run build:campus-shell && npm run build:campus-sleep",
+    "build:ecard": "orahako pack plugins/ecard artifacts/1.0.6/kindness.ecard.zip",
+    "build:epay": "orahako pack plugins/epay artifacts/1.0.5/kindness.epay.zip",
+    "build:campus-shell": "orahako pack plugins/campus-shell artifacts/release/campus-shell/1.0.0/kindness.campus-shell.zip",
+    "build:campus-sleep": "orahako pack plugins/campus-sleep artifacts/release/campus-sleep/1.0.0/kindness.campus-sleep.zip",
     "typecheck": "tsc --noEmit",
     "test": "vitest run plugins"
   },

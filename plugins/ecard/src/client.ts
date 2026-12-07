@@ -5,12 +5,14 @@ import {
   isProviderError,
   ProviderError,
   ProviderErrorCode,
-  wrapError,
+  type CasServiceTicket,
   type CasSlice,
+  type ProviderRuntimeSnapshot,
   type CookieJar,
   type SessionService,
 } from "@orahako/academic-sdk"
-import type { HttpResponse } from "@orahako/sdk"
+import { headerSingle, type HttpResponse, type ObservableSource } from "@orahako/sdk"
+import { fetchServicePage, readResponseText, safeProviderError, ServiceRequestError, ticketHandoff } from "../../shared/service-request"
 import type { EcardBalance, EcardSessionStatus } from "./types"
 
 export const ECARD_BASE_URL = "https://ehall.ysu.edu.cn"
@@ -37,8 +39,26 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-function asRecord(value: unknown): Record<string, unknown> {
-  return isPlainRecord(value) ? value : {}
+function isLoginPage(text: string): boolean {
+  const html = text.replace(/<!--[\s\S]*?(?:-->|$)/g, " ")
+  return (
+    /^\s*<(?:!doctype\s+html|html|head|body|form)\b/i.test(html) &&
+    (/<form\b[^>]*\saction\s*=\s*["']?[^"'\s>]*\/authserver\/login(?=[/?#"'\s>]|$)/i.test(html) ||
+      (/<form\b/i.test(html) && /<input\b[^>]*\stype\s*=\s*(?:"password"|'password'|password(?=[\s/>]))/i.test(html)))
+  )
+}
+
+function responseUrl(value: string, base?: string): URL {
+  try {
+    return new URL(value, base)
+  } catch {
+    throw new EcardProtocolError("invalid ecard response URL")
+  }
+}
+
+function isCasLoginUrl(url: URL): boolean {
+  return (url.origin === ECARD_BASE_URL || url.origin === "https://cer.ysu.edu.cn") &&
+    (/^\/authserver\/login\/?$/.test(url.pathname) || url.pathname === "/authserver/reAuthCheck/reAuthLoginView.do")
 }
 
 function str(v: unknown): string {
@@ -69,26 +89,27 @@ function parseBalance(value: unknown): number {
   return balance
 }
 
-export function toEcardBalance(body: unknown): EcardBalance | null {
-  const root = asRecord(body)
-  const datas = asRecord(root.datas)
+export function toEcardBalance(root: unknown): EcardBalance | null {
+  if (!isPlainRecord(root)) throw new EcardProtocolError("invalid ecard response")
+  const { datas } = root
+  if (datas !== undefined && !(datas === null && root.remining != null) && !isPlainRecord(datas)) {
+    throw new EcardProtocolError("invalid ecard datas")
+  }
 
-  const balanceRaw = root.remining ?? datas.KNYE
-  const availRaw = root.availdate ?? datas.KYXQ
-  const statusRaw = root.cardstatusname ?? datas.MC
-  const cardNum = str(root.cardnum ?? datas.KH ?? root.id)
+  const balanceRaw = root.remining ?? datas?.KNYE
+  const availRaw = root.availdate ?? datas?.KYXQ
+  const statusRaw = root.cardstatusname ?? datas?.MC
   if (balanceRaw === undefined || balanceRaw === null) return null
 
-  const months = Array.isArray(root.yearMonths)
-    ? root.yearMonths.map((m) => str(m)).filter(Boolean)
-    : []
+  const cardNumber = str(root.cardnum ?? datas?.KH).trim()
+  const ending = cardNumber.slice(-4)
+  const cardNumberEnding = cardNumber.length > 4 && /^\d{4}$/.test(ending) ? ending : ""
 
   return {
     balance: parseBalance(balanceRaw),
-    cardNum,
+    cardNumberEnding,
     availableDate: str(availRaw),
     cardStatusName: str(statusRaw),
-    months,
   }
 }
 
@@ -98,36 +119,60 @@ export interface EcardClient {
 }
 
 export function createEcardClient(
-  session: Pick<SessionService, "getSnapshot" | "createCookieJar" | "fetchWithJar">,
-  timeoutMs = 30_000
+  session: Pick<SessionService, "getSnapshot" | "subscribe" | "createCookieJar" | "fetchWithJar">,
+  timeoutMs = 30_000,
+  provider?: ObservableSource<ProviderRuntimeSnapshot>,
 ): EcardClient {
-  let jar: CookieJar = session.createCookieJar()
-  let boundIdentity = ""
+  let jar: CookieJar | null = null
+  let boundIdentity: string | null = null
+  let boundCas: CasSlice | null = null
+  let boundGeneration: number | undefined
+  let unsubscribe: (() => void) | undefined
   let authorized = false
   let inflightAuth: Promise<void> | null = null
   let authorizationGeneration = 0
 
-  function currentIdentity(): string {
+  function currentIdentity(): string | null {
     const snap = session.getSnapshot()
-    return `${snap.activeSchoolId ?? ""}:${snap.username ?? ""}:${snap.credential ?? ""}`
+    if (!snap.username || !snap.credential || !snap.isAuthenticated || snap.sessionExpired) return null
+    return `${snap.activeSchoolId ?? ""}:${snap.username}:${snap.credential}`
   }
 
   function reset(): void {
-    jar = session.createCookieJar()
+    unsubscribe?.()
+    unsubscribe = undefined
+    boundIdentity = null
+    boundCas = null
+    boundGeneration = undefined
+    jar = null
     authorized = false
     inflightAuth = null
   }
 
-  function syncIdentity(): string {
-    const id = currentIdentity()
-    if (id !== boundIdentity) {
-      boundIdentity = id
-      reset()
-    }
-    return id
+  function jarForIdentity(id: string, cas: CasSlice): CookieJar {
+    const generation = provider?.getSnapshot().generation
+    if (jar && id === boundIdentity && cas === boundCas && generation === boundGeneration) return jar
+    reset()
+    const targetJar = session.createCookieJar()
+    boundIdentity = id
+    boundCas = cas
+    boundGeneration = generation
+    jar = targetJar
+    const offSession = session.subscribe(() => {
+      if (currentIdentity() !== boundIdentity) reset()
+    })
+    const offProvider = provider?.subscribe(() => {
+      if (provider.getSnapshot().generation !== boundGeneration) reset()
+    })
+    unsubscribe = () => { offSession(); offProvider?.() }
+    return targetJar
   }
 
   function assertSameSession(targetJar: CookieJar, identity: string): void {
+    if (session.getSnapshot().sessionExpired) {
+      reset()
+      throw new ProviderError(ProviderErrorCode.AUTH_SESSION_EXPIRED, "一卡通会话已过期", undefined, 401)
+    }
     if (jar !== targetJar || currentIdentity() !== identity) {
       throw new ProviderError(
         ProviderErrorCode.AUTH_REQUIRED,
@@ -152,28 +197,34 @@ export function createEcardClient(
     }
 
     const promise = (async () => {
-      const { redirectUrl } = await cas.acquireServiceTicket(
-        `${ECARD_BASE_URL}${ECARD_SERVICE_PATH}`
-      )
-      assertSameSession(targetJar, identity)
-      let resp: HttpResponse
+      let handoff: CasServiceTicket
       try {
-        resp = await session.fetchWithJar(targetJar, {
-          method: "GET",
-          url: redirectUrl,
-          redirect: "follow",
-          timeoutMs,
-        })
-      } catch {
-        assertSameSession(targetJar, identity)
-        throw new EcardProtocolError("ecard CAS handshake failed")
+        handoff = await cas.acquireServiceTicket(`${ECARD_BASE_URL}${ECARD_SERVICE_PATH}`)
+      } catch (error) {
+        throw safeProviderError(error, "一卡通 CAS 认证失败")
       }
+      assertSameSession(targetJar, identity)
+      const url = ticketHandoff(handoff, ECARD_BASE_URL, ECARD_SERVICE_PATH)
+      const { response: resp } = await fetchServicePage(
+        (request) => session.fetchWithJar(targetJar, request), url, timeoutMs, (destination) => {
+          assertSameSession(targetJar, identity)
+          if (isCasLoginUrl(destination)) throw new EcardNotLoggedInError("ecard CAS handshake requires login")
+          if (destination.origin !== ECARD_BASE_URL || destination.pathname !== ECARD_SERVICE_PATH) {
+            throw new EcardProtocolError("ecard CAS handshake left the service endpoint")
+          }
+        },
+      )
       assertSameSession(targetJar, identity)
       if (resp.status === 401 || resp.status === 403) {
         throw new EcardNotLoggedInError("ecard CAS handshake rejected")
       }
       if (resp.status < 200 || resp.status >= 300) {
         throw new EcardProtocolError(`ecard CAS handshake HTTP ${resp.status}`)
+      }
+      const text = await readResponseText(resp)
+      assertSameSession(targetJar, identity)
+      if (text.length <= MAX_JSON_LEN && isLoginPage(text)) {
+        throw new EcardNotLoggedInError("ecard CAS handshake requires login")
       }
       authorizationGeneration += 1
       authorized = true
@@ -208,32 +259,32 @@ export function createEcardClient(
       throw new EcardProtocolError("ecard request failed")
     }
     assertSameSession(targetJar, identity)
-    if ((resp.status >= 300 && resp.status < 400) || resp.status === 401 || resp.status === 403) {
+    if (resp.status === 401 || resp.status === 403) {
       throw new EcardNotLoggedInError("ecard session expired")
+    }
+    if ([301, 302, 303, 307, 308].includes(resp.status)) {
+      const location = headerSingle(resp.headers, "location")
+      if (location && isCasLoginUrl(responseUrl(location, `${ECARD_BASE_URL}${ECARD_BALANCE_PATH}`))) {
+        throw new EcardNotLoggedInError("ecard session expired")
+      }
     }
     if (resp.status < 200 || resp.status >= 300) {
       throw new EcardProtocolError(`ecard HTTP ${resp.status}`)
     }
     if (resp.url) {
-      let finalUrl: URL
-      try {
-        finalUrl = new URL(resp.url)
-      } catch {
-        throw new EcardProtocolError("invalid ecard response URL")
-      }
+      const finalUrl = responseUrl(resp.url)
+      if (isCasLoginUrl(finalUrl)) throw new EcardNotLoggedInError("ecard session expired")
       if (finalUrl.origin !== ECARD_BASE_URL || finalUrl.pathname !== ECARD_BALANCE_PATH) {
-        throw new EcardNotLoggedInError("ecard response left the balance endpoint")
+        throw new EcardProtocolError("ecard response left the balance endpoint")
       }
     }
-    const text = await resp.text()
+    const text = await readResponseText(resp)
     assertSameSession(targetJar, identity)
-    if (/authserver|reAuthCheck|isMultifactor|身份认证|请输入用户名/i.test(text)) {
-      throw new EcardNotLoggedInError("ecard response requires login")
-    }
     let parsed: unknown
     try {
       parsed = parseLooseJson(text)
     } catch {
+      if (isLoginPage(text)) throw new EcardNotLoggedInError("ecard response requires login")
       throw new EcardProtocolError("non-JSON ecard response")
     }
     if (!isPlainRecord(parsed)) {
@@ -262,8 +313,12 @@ export function createEcardClient(
   }
 
   async function fetchBalance(cas: CasSlice): Promise<EcardSessionStatus> {
-    const snap = session.getSnapshot()
-    if (!snap.username || !snap.credential || !snap.isAuthenticated) {
+    if (session.getSnapshot().sessionExpired) {
+      reset()
+      throw new ProviderError(ProviderErrorCode.AUTH_SESSION_EXPIRED, "一卡通会话已过期", undefined, 401)
+    }
+    const identity = currentIdentity()
+    if (identity === null) {
       throw new ProviderError(
         ProviderErrorCode.AUTH_REQUIRED,
         "请先登录后查询一卡通",
@@ -271,12 +326,12 @@ export function createEcardClient(
         401
       )
     }
-    const identity = syncIdentity()
-    const targetJar = jar
+    const targetJar = jarForIdentity(identity, cas)
 
     try {
       for (let attempt = 0; ; attempt += 1) {
         await ensureAuthorized(cas, targetJar, identity)
+        assertSameSession(targetJar, identity)
         const requestGeneration = authorizationGeneration
         try {
           const result = await requestBalance(targetJar, identity)
@@ -290,14 +345,19 @@ export function createEcardClient(
         }
       }
     } catch (e) {
-      if (isProviderError(e)) throw e
+      assertSameSession(targetJar, identity)
+      if (isProviderError(e)) {
+        if (e.code === ProviderErrorCode.AUTH_REQUIRED || e.code === ProviderErrorCode.AUTH_SESSION_EXPIRED) reset()
+        throw e
+      }
       if (e instanceof EcardNotLoggedInError) {
-        throw new ProviderError(ProviderErrorCode.AUTH_SESSION_EXPIRED, e.message, e, 401)
+        reset()
+        throw new ProviderError(ProviderErrorCode.AUTH_SESSION_EXPIRED, e.message, undefined, 401)
       }
-      if (e instanceof EcardProtocolError) {
-        throw new ProviderError(ProviderErrorCode.BACKEND_PROTOCOL_ERROR, e.message, e, 500)
+      if (e instanceof EcardProtocolError || e instanceof ServiceRequestError) {
+        throw new ProviderError(ProviderErrorCode.BACKEND_PROTOCOL_ERROR, e.message, undefined, 500)
       }
-      throw wrapError(e)
+      throw safeProviderError(e, "一卡通查询失败")
     }
   }
 

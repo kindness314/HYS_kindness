@@ -1,0 +1,1072 @@
+{
+  "selection": "Excerpts from original Chinese-language works with documented first publication no later than 1930. Dates and source editions are recorded below; excerpts were simplified and deduplicated without changing stable identifiers.",
+  "attribution": "Every excerpt displays the original author and work. Publication dates are used to screen the underlying texts for US public-domain distribution; the authors also died more than 50 years ago. Wikimedia transcription contributions, where copyrightable, are attributed through the linked pages and revision history. This selection excludes later and undated works.",
+  "sourceEditionNotes": {
+    "wikisource": "The linked source pages and pinned revisions credit the transcription contributors. To the extent a transcription includes copyrightable contributions, those contributions are available under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). The excerpt text has been simplified and segmented.",
+    "gutenberg": "Bibliographic references identify source versions only."
+  },
+  "sources": [
+    {
+      "url": "https://www.gutenberg.org/ebooks/24042",
+      "revision": null,
+      "author": "鲁迅",
+      "work": "彷徨",
+      "year": 1926,
+      "source": "gutenberg",
+      "excerpts": 1006
+    },
+    {
+      "url": "https://www.gutenberg.org/ebooks/25242",
+      "revision": null,
+      "author": "鲁迅",
+      "work": "野草",
+      "year": 1927,
+      "source": "gutenberg",
+      "excerpts": 284
+    },
+    {
+      "url": "https://www.gutenberg.org/ebooks/25271",
+      "revision": null,
+      "author": "鲁迅",
+      "work": "朝花夕拾",
+      "year": 1928,
+      "source": "gutenberg",
+      "excerpts": 615
+    },
+    {
+      "url": "https://www.gutenberg.org/ebooks/27166",
+      "revision": null,
+      "author": "鲁迅",
+      "work": "呐喊",
+      "year": 1923,
+      "source": "gutenberg",
+      "excerpts": 490
+    },
+    {
+      "url": "https://www.gutenberg.org/ebooks/27636",
+      "revision": null,
+      "author": "郁达夫",
+      "work": "沉沦",
+      "year": 1921,
+      "source": "gutenberg",
+      "excerpts": 442
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E4%BA%8C%E9%A6%AC/%E7%AC%AC%E4%B8%80%E6%AE%B5",
+      "revision": "2575309",
+      "author": "老舍",
+      "work": "二马",
+      "year": 1929,
+      "source": "wikisource",
+      "excerpts": 89
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E4%BA%8C%E9%A6%AC/%E7%AC%AC%E4%B8%89%E6%AE%B5",
+      "revision": "2575312",
+      "author": "老舍",
+      "work": "二马",
+      "year": 1929,
+      "source": "wikisource",
+      "excerpts": 988
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E4%BA%8C%E9%A6%AC/%E7%AC%AC%E4%BA%8C%E6%AE%B5",
+      "revision": "2575311",
+      "author": "老舍",
+      "work": "二马",
+      "year": 1929,
+      "source": "wikisource",
+      "excerpts": 788
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E4%BA%8C%E9%A6%AC/%E7%AC%AC%E4%BA%94%E6%AE%B5",
+      "revision": "2575314",
+      "author": "老舍",
+      "work": "二马",
+      "year": 1929,
+      "source": "wikisource",
+      "excerpts": 344
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E4%BA%8C%E9%A6%AC/%E7%AC%AC%E5%9B%9B%E6%AE%B5",
+      "revision": "2575313",
+      "author": "老舍",
+      "work": "二马",
+      "year": 1929,
+      "source": "wikisource",
+      "excerpts": 866
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E3%80%8C%E5%B0%8F%E4%BF%84%E7%BE%85%E6%96%AF%E3%80%8D%E5%BA%95%E5%85%B5",
+      "revision": "2535570",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 3
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E4%B8%83%E5%AF%B6%E6%B1%A0%E4%B8%8A%E5%BA%95%E9%84%89%E6%80%9D",
+      "revision": "2555746",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 1
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E4%B8%89%E9%81%B7",
+      "revision": "2520392",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 1
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E4%BD%A0%E7%88%B2%E4%BB%80%E9%BA%BD%E4%B8%8D%E4%BE%86",
+      "revision": "2543898",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 3
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E4%BF%A1%E4%BB%B0%E5%BA%95%E5%93%80%E5%82%B7",
+      "revision": "2543893",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 5
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E5%82%B5",
+      "revision": "2549086",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 5
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E5%85%89%E5%BA%95%E6%AD%BB",
+      "revision": "2555758",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 3
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E5%85%AC%E7%90%86%E6%88%B0%E5%8B%9D",
+      "revision": "2556484",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 2
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E5%86%8D%E6%9C%83",
+      "revision": "2555760",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 6
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E5%88%A5%E8%A9%B1",
+      "revision": "2556487",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 3
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E6%84%9A%E5%A9%A6%E4%BA%BA",
+      "revision": "2535560",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 4
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E6%84%9B%E5%B0%B1%E6%98%AF%E5%88%91%E7%BD%B0",
+      "revision": "2549085",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 3
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E6%84%9B%E5%BA%95%E7%97%9B%E8%8B%A6",
+      "revision": "2538172",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 2
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E6%84%9B%E6%B5%81%E6%B1%90%E5%BC%B5",
+      "revision": "2556489",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 7
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E6%88%91%E6%83%B3",
+      "revision": "2556477",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 5
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E6%98%A5%E5%BA%95%E6%9E%97%E9%87%8E",
+      "revision": "2555738",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 2
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E6%9A%97%E9%80%94",
+      "revision": "2543896",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 3
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E6%9A%BE%E5%B0%87%E5%87%BA%E5%85%AE%E6%9D%B1%E6%96%B9",
+      "revision": "2549088",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 2
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E6%A2%A8%E8%8A%B1",
+      "revision": "2543900",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 2
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E6%A9%8B%E9%82%8A",
+      "revision": "2556471",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 2
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E7%94%9F",
+      "revision": "2556482",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 1
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E7%96%B2%E5%80%A6%E7%9A%84%E6%AF%8D%E8%A6%AA",
+      "revision": "2556473",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 1
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E7%AC%91",
+      "revision": "2520389",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 5
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E7%BE%8E%E5%BA%95%E7%89%A2%E7%8D%84",
+      "revision": "2555756",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 7
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E8%8A%B1%E9%A6%99%E9%9C%A7%E6%B0%A3%E4%B8%AD%E5%BA%95%E5%A4%A2",
+      "revision": "2555740",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 2
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E8%90%AC%E7%89%A9%E4%B9%8B%E6%AF%8D",
+      "revision": "2555734",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 5
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E8%90%BD%E8%8A%B1%E7%94%9F",
+      "revision": "2556486",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 1
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E8%99%95%E5%A5%B3%E7%9A%84%E6%81%90%E6%80%96",
+      "revision": "2556476",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 8
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E8%9B%87",
+      "revision": "2520387",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 3
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E8%9C%9C%E8%9C%82%E5%92%8C%E8%BE%B2%E4%BA%BA",
+      "revision": "2535569",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 1
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E8%A3%9C%E7%A0%B4%E8%A1%A3%E7%9A%84%E8%80%81%E5%A9%A6%E4%BA%BA",
+      "revision": "2555757",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 3
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E9%84%89%E6%9B%B2%E5%BA%95%E7%8B%82%E8%A8%80",
+      "revision": "2556480",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 4
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E9%8A%80%E7%BF%8E%E7%9A%84%E4%BD%BF%E5%91%BD",
+      "revision": "2555754",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 7
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E9%9B%A3%E8%A7%A3%E6%B1%BA%E7%9A%84%E5%95%8F%E9%A1%8C",
+      "revision": "2543901",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 3
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E9%9D%A2%E5%85%B7",
+      "revision": "2556485",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 1
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E9%A0%AD%E9%AB%AE",
+      "revision": "2556472",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 4
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E9%A1%98",
+      "revision": "2524842",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 1
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E9%A6%99",
+      "revision": "2524840",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 2
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%E9%AC%BC%E8%AE%9A",
+      "revision": "2549089",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 1
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E7%A9%BA%E5%B1%B1%E9%9C%9D%E9%9B%A8_(1925)/%F0%A8%A2%AC%E8%98%BC",
+      "revision": "2556931",
+      "author": "许地山",
+      "work": "空山灵雨",
+      "year": 1925,
+      "source": "wikisource",
+      "excerpts": 4
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%B8%80",
+      "revision": "2167629",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 62
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%B8%83",
+      "revision": "2167648",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 63
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%B8%89",
+      "revision": "2167635",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 60
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%B8%89%E5%8D%81",
+      "revision": "2167786",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 39
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%B8%89%E5%8D%81%E4%B8%80",
+      "revision": "2168585",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 51
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%B8%89%E5%8D%81%E4%B8%83",
+      "revision": "2168593",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 44
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%B8%89%E5%8D%81%E4%B8%89",
+      "revision": "2168587",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 53
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%B8%89%E5%8D%81%E4%B9%9D",
+      "revision": "2169113",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 41
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%B8%89%E5%8D%81%E4%BA%8C",
+      "revision": "2168586",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 42
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%B8%89%E5%8D%81%E4%BA%94",
+      "revision": "2168590",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 42
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%B8%89%E5%8D%81%E5%85%AB",
+      "revision": "2169112",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 53
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%B8%89%E5%8D%81%E5%85%AD",
+      "revision": "2168591",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 41
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%B8%89%E5%8D%81%E5%9B%9B",
+      "revision": "2168588",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 28
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%B9%9D",
+      "revision": "2167654",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 52
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%BA%8C",
+      "revision": "2167632",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 48
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%BA%8C%E5%8D%81",
+      "revision": "2167687",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 49
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%BA%8C%E5%8D%81%E4%B8%80",
+      "revision": "2167690",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 32
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%BA%8C%E5%8D%81%E4%B8%83",
+      "revision": "2634184",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 77
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%BA%8C%E5%8D%81%E4%B8%89",
+      "revision": "2167694",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 48
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%BA%8C%E5%8D%81%E4%B9%9D",
+      "revision": "2167785",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 67
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%BA%8C%E5%8D%81%E4%BA%8C",
+      "revision": "2167693",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 30
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%BA%8C%E5%8D%81%E4%BA%94",
+      "revision": "2167696",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 62
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%BA%8C%E5%8D%81%E5%85%AB",
+      "revision": "2167699",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 63
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%BA%8C%E5%8D%81%E5%85%AD",
+      "revision": "2167697",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 47
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%BA%8C%E5%8D%81%E5%9B%9B",
+      "revision": "2167695",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 35
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E4%BA%94",
+      "revision": "2167641",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 59
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E5%85%AB",
+      "revision": "2167651",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 56
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E5%85%AD",
+      "revision": "2167644",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 48
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E5%8D%81",
+      "revision": "2167656",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 32
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E5%8D%81%E4%B8%80",
+      "revision": "2167660",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 57
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E5%8D%81%E4%B8%83",
+      "revision": "2167678",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 36
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E5%8D%81%E4%B8%89",
+      "revision": "2167666",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 40
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E5%8D%81%E4%B9%9D",
+      "revision": "2167684",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 40
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E5%8D%81%E4%BA%8C",
+      "revision": "2167663",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 55
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E5%8D%81%E4%BA%94",
+      "revision": "2167672",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 41
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E5%8D%81%E5%85%AB",
+      "revision": "2167681",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 69
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E5%8D%81%E5%85%AD",
+      "revision": "2167675",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 36
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E5%8D%81%E5%9B%9B",
+      "revision": "2167669",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 64
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E5%9B%9B",
+      "revision": "2167638",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 69
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E5%9B%9B%E5%8D%81",
+      "revision": "2169116",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 52
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E5%9B%9B%E5%8D%81%E4%B8%80",
+      "revision": "2169117",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 39
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E5%9B%9B%E5%8D%81%E4%B8%89",
+      "revision": "2169120",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 47
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E5%9B%9B%E5%8D%81%E4%BA%8C",
+      "revision": "2169119",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 35
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E5%9B%9B%E5%8D%81%E4%BA%94",
+      "revision": "2169122",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 43
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%80%81%E5%BC%B5%E7%9A%84%E5%93%B2%E5%AD%B8/%E7%AC%AC%E5%9B%9B%E5%8D%81%E5%9B%9B",
+      "revision": "2169121",
+      "author": "老舍",
+      "work": "老张的哲学",
+      "year": 1926,
+      "source": "wikisource",
+      "excerpts": 24
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E4%B8%80",
+      "revision": "2194617",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 73
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E4%B8%83",
+      "revision": "2194637",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 92
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E4%B8%89",
+      "revision": "2194625",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 221
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E4%B9%9D",
+      "revision": "2194762",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 107
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E4%BA%8C",
+      "revision": "2194622",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 94
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E4%BA%8C%E5%8D%81",
+      "revision": "2195283",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 126
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E4%BA%8C%E5%8D%81%E4%B8%80",
+      "revision": "2195280",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 61
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E4%BA%8C%E5%8D%81%E4%B8%89",
+      "revision": "2195282",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 127
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E4%BA%8C%E5%8D%81%E4%BA%8C",
+      "revision": "2195281",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 157
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E4%BA%94",
+      "revision": "2194631",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 51
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E5%85%AB",
+      "revision": "2194640",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 108
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E5%85%AD",
+      "revision": "2194634",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 111
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E5%8D%81",
+      "revision": "2194767",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 63
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E5%8D%81%E4%B8%80",
+      "revision": "2194884",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 78
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E5%8D%81%E4%B8%83",
+      "revision": "2195270",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 93
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E5%8D%81%E4%B8%89",
+      "revision": "2194910",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 89
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E5%8D%81%E4%B9%9D",
+      "revision": "2195272",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 78
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E5%8D%81%E4%BA%8C",
+      "revision": "2194889",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 82
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E5%8D%81%E4%BA%94",
+      "revision": "2194957",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 51
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E5%8D%81%E5%85%AB",
+      "revision": "2195271",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 48
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E5%8D%81%E5%85%AD",
+      "revision": "2195151",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 47
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E5%8D%81%E5%9B%9B",
+      "revision": "2194954",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 74
+    },
+    {
+      "url": "https://zh.wikisource.org/wiki/%E8%B6%99%E5%AD%90%E6%9B%B0/%E7%AC%AC%E5%9B%9B",
+      "revision": "2194628",
+      "author": "老舍",
+      "work": "赵子曰",
+      "year": 1927,
+      "source": "wikisource",
+      "excerpts": 167
+    }
+  ]
+}

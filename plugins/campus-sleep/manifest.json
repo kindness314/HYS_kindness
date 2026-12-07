@@ -1,0 +1,16 @@
+{
+  "id": "kindness.campus-sleep",
+  "name": "今日校园sleep",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "kind": "feature",
+  "entry": "dist/index.js",
+  "styles": ["dist/index.css"],
+  "minAppVersion": "0.15.0-canary.8",
+  "author": "kindness314",
+  "homepage": "https://github.com/kindness314/HYS_kindness/tree/main/plugins/campus-sleep",
+  "categories": ["toybox"],
+  "description": "每次打开页面前，随机展示 10–90 秒的加载界面。",
+  "inject": ["slots", "router", "navigation"],
+  "providerIndependent": true
+}

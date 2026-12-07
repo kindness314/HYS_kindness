@@ -2,16 +2,14 @@ import { CreditCard } from "lucide-react"
 import manifest from "../manifest.json"
 import { hasSlice, requireSlice } from "@orahako/academic-sdk"
 import { definePlugin, validatePluginManifest } from "@orahako/sdk"
+import { createLastResultQuery } from "../../shared/last-result-query"
 import { createEcardClient } from "./client"
 import { ecardDictionary, type EcardDictionary } from "./dictionary"
 import {
-  EcardHeaderActions,
   EcardPage,
-  type EcardHeaderActionsInject,
   type EcardPageInject,
   type EcardPageProps,
 } from "./page"
-import "./slots"
 import type { EcardBalance, EcardSessionStatus } from "./types"
 import {
   ECARD_BALANCE_WIDGET_ID,
@@ -28,7 +26,6 @@ const ONE_HOUR_TTL_MS = 1000 * 60 * 60
 export type {
   EcardBalance,
   EcardDictionary,
-  EcardHeaderActionsInject,
   EcardPageInject,
   EcardPageProps,
   EcardSessionStatus,
@@ -38,32 +35,37 @@ export type {
 
 export const ecardPlugin = definePlugin({
   manifest: ecardManifest,
-  inject: ["ui", "slots", "router", "i18n", "provider", "session", "query"] as const,
+  inject: ["ui", "router", "i18n", "provider", "session", "query"] as const,
   optionalInject: ["overview"] as const,
   apply(ctx) {
-    const { ui, slots, router, i18n, provider, session, query, overview } = ctx
+    const { ui, router, i18n, provider, session, query, overview } = ctx
     i18n.register(ecardDictionary)
     let disposed = false
 
     query.registerPolicy(ECARD_PLUGIN_ID, { ttl: ONE_HOUR_TTL_MS, persist: false })
-    const ecardClient = createEcardClient(session)
+    const ecardClient = createEcardClient(session, undefined, provider.state)
 
-    const ecardSource = query.source<EcardSessionStatus, "cas">({
+    const ecardSource = createLastResultQuery<EcardSessionStatus>(query.source, session.state, provider.state, {
       feature: ECARD_PLUGIN_ID,
       slice: "cas",
       enabled: () => {
         const activeProvider = provider.getSnapshot().provider
+        const auth = session.getSnapshot()
         return (
           !disposed &&
-          session.getSnapshot().isAuthenticated &&
-          Boolean(session.getSnapshot().username) &&
-          Boolean(session.getSnapshot().credential) &&
+          auth.hasHydrated && auth.isAuthenticated && !auth.sessionExpired &&
+          Boolean(auth.username) && Boolean(auth.credential) &&
           activeProvider?.id === "ysu" &&
           hasSlice(activeProvider, "cas")
         )
       },
       fetcher: (activeProvider) => ecardClient.fetchBalance(requireSlice(activeProvider, "cas")),
     })
+    const pullRefresh = {
+      onRefresh: ecardSource.refresh,
+      // canary.8 uses the same shell button at every width when the gesture is disabled.
+      gesture: globalThis.navigator?.maxTouchPoints !== 0,
+    }
 
     ui.registerPage(
       {
@@ -73,7 +75,7 @@ export const ecardPlugin = definePlugin({
         titleKey: "ecard.title",
         capability: "cas",
         dictionary: ecardDictionary,
-        pullRefresh: { onRefresh: async () => { await ecardSource.getSnapshot().refresh() } },
+        pullRefresh,
         inject: (): EcardPageInject => ({
           hooks: {
             session: session.state,
@@ -83,26 +85,6 @@ export const ecardPlugin = definePlugin({
         }),
       },
       EcardPage
-    )
-
-    slots.inject("shell.header.actions", () =>
-      slots.register(
-        {
-          id: "ecard-header-actions",
-          slot: "shell.header.actions",
-          dictionary: ecardDictionary,
-          inject: (): EcardHeaderActionsInject => ({
-            hooks: {
-              location: router.current,
-              session: session.state,
-              provider: provider.state,
-              ecard: ecardSource,
-            },
-            pluginId: ECARD_PLUGIN_ID,
-          }),
-        },
-        EcardHeaderActions
-      )
     )
 
     ui.registerNavigation({
@@ -146,6 +128,7 @@ export const ecardPlugin = definePlugin({
 
     ctx.effect(() => () => {
       disposed = true
+      ecardSource.dispose()
       ecardClient.reset()
     })
   },

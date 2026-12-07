@@ -1,9 +1,8 @@
 export interface EcardBalance {
   balance: number
-  cardNum: string
+  cardNumberEnding: string
   availableDate: string
   cardStatusName: string
-  months: string[]
 }
 
 export interface EcardSessionStatus {

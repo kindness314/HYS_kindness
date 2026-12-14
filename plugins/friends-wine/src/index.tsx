@@ -7,8 +7,7 @@ import "./jelly.css"
 
 export default definePlugin({
   manifest: validatePluginManifest(manifest),
-  inject: ["slots", "storage", "settings", "assets"] as const,
-  optionalInject: ["http"] as const,
+  inject: ["slots", "storage", "settings", "assets", "http"] as const,
   apply(ctx) {
     const store = friendsWineStore.create(ctx.storage)
     ctx.effect(() => () => store.dispose())

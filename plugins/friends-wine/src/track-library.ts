@@ -288,7 +288,7 @@ export function deriveTrackNameFromUrl(url: string): string {
 
 export async function downloadAndSaveTrack(
   rawUrl: string,
-  http?: Pick<PluginHttpService, "send">,
+  http: Pick<PluginHttpService, "send">,
   signal?: AbortSignal,
 ): Promise<CustomTrackMeta> {
   const url = rawUrl.trim()
@@ -301,53 +301,34 @@ export async function downloadAndSaveTrack(
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     throw new Error("INVALID_URL")
   }
-
-  let status: number
-  let contentType = ""
-  let declaredLength = 0
-  let bytes: ArrayBuffer
-
-  if (http) {
-    const response = await http.send({
-      method: "GET",
-      url,
-      redirect: "follow",
-      responseType: "arraybuffer",
-      transport: "direct",
-      timeoutMs: 30_000,
-      signal,
-    })
-    status = response.status
-    const rawCt = response.headers["content-type"] ?? response.headers["Content-Type"]
-    contentType = Array.isArray(rawCt) ? (rawCt[0] ?? "") : (rawCt ?? "")
-    const rawLen = response.headers["content-length"] ?? response.headers["Content-Length"]
-    declaredLength = Number(Array.isArray(rawLen) ? rawLen[0] : rawLen) || 0
-    if (status < 200 || status >= 300) {
-      throw new Error(`HTTP_${status}`)
-    }
-    if (declaredLength > MAX_TRACK_BYTES) {
-      throw new Error("AUDIO_TOO_LARGE")
-    }
-    if (isDisallowedContentType(contentType)) {
-      throw new Error("NOT_AUDIO_URL")
-    }
-    bytes = await response.arrayBuffer()
-  } else {
-    const response = await fetch(url, { signal })
-    status = response.status
-    if (!response.ok) {
-      throw new Error(`HTTP_${status}`)
-    }
-    contentType = response.headers.get("content-type") ?? ""
-    declaredLength = Number(response.headers.get("content-length")) || 0
-    if (declaredLength > MAX_TRACK_BYTES) {
-      throw new Error("AUDIO_TOO_LARGE")
-    }
-    if (isDisallowedContentType(contentType)) {
-      throw new Error("NOT_AUDIO_URL")
-    }
-    bytes = await response.arrayBuffer()
+  if (!http?.send) {
+    throw new Error("HTTP_UNAVAILABLE")
   }
+
+  const response = await http.send({
+    method: "GET",
+    url,
+    redirect: "follow",
+    responseType: "arraybuffer",
+    transport: "direct",
+    timeoutMs: 30_000,
+    signal,
+  })
+  const status = response.status
+  const rawCt = response.headers["content-type"] ?? response.headers["Content-Type"]
+  const contentType = Array.isArray(rawCt) ? (rawCt[0] ?? "") : (rawCt ?? "")
+  const rawLen = response.headers["content-length"] ?? response.headers["Content-Length"]
+  const declaredLength = Number(Array.isArray(rawLen) ? rawLen[0] : rawLen) || 0
+  if (status < 200 || status >= 300) {
+    throw new Error(`HTTP_${status}`)
+  }
+  if (declaredLength > MAX_TRACK_BYTES) {
+    throw new Error("AUDIO_TOO_LARGE")
+  }
+  if (isDisallowedContentType(contentType)) {
+    throw new Error("NOT_AUDIO_URL")
+  }
+  const bytes = await response.arrayBuffer()
 
   if (bytes.byteLength < 1024) {
     throw new Error("EMPTY_AUDIO")

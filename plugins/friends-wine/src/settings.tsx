@@ -121,7 +121,7 @@ const INTENSITY_OPTIONS: readonly { value: JellyIntensity; key: "intensitySoft" 
 export function registerFriendsWineSettings(
   settings: PluginSettingsService,
   store: StoreHandle,
-  http?: Pick<PluginHttpService, "send">,
+  http: Pick<PluginHttpService, "send">,
 ) {
   settings.registerCategory(
     {

@@ -12,6 +12,6 @@
   "categories": ["toybox"],
   "description": "自动适配各类主题与界面，让课表、盒子、顶栏与文字跟随《朋友的酒》DJ 或任意导入/下载的歌曲实时 Q 弹与可选旋转；声音与旋转默认关闭，可随时开启。",
   "customHosts": true,
-  "inject": ["slots", "storage", "settings", "assets"],
+  "inject": ["slots", "storage", "settings", "assets", "http"],
   "providerIndependent": true
 }

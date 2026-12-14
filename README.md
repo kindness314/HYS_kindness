@@ -18,7 +18,7 @@ kindness314 开发的燕山大学 Orahako 社区插件。
 安装界面 ZIP 后，在插件列表点「使用此界面」。通过「我的 → 关于界面 → 恢复默认界面」并点「是」，可切回酸橙盒默认界面。
 
 - `artifacts/release/campus-shell/1.3.0/kindness.campus-shell.zip` 单装校园界面。
-- `artifacts/release/campus-sleep/1.0.0/kindness.campus-sleep.zip` 单装「今日校园sleep」。进入页面前随机显示 10–90 秒的「加载中」。右上角「跳过」立即打开当前页面，左上角返回箭头直接回到上一页。
+- `artifacts/release/campus-sleep/1.0.1/kindness.campus-sleep.zip` 单装「今日校园sleep」。进入页面前随机显示 10–90 秒的「加载中」。右上角「跳过」立即打开当前页面，左上角返回箭头直接回到上一页。
 - `artifacts/release/friends-wine/1.0.0/kindness.friends-wine.zip` 单装「Q弹朋友的酒」。声音与 3D 立体旋转默认关闭，可在顶栏小喇叭或「设置 → Q弹朋友的酒」里开启声音、调节 3D 倾角/速度/同步模式，或导入/下载自定义歌曲实现自适应节拍 Q 弹。
 - 酸橙盒市场组合包「今日校园界面 + Sleep」由界面与 Sleep 两个插件组成。市场收录时，将 [组合清单](./registry/bundles.json) 的条目合入社区市场的 `bundles.json`。两项安装后，在插件管理选择「使用此界面」。
 
@@ -45,6 +45,6 @@ npm test
 npm run build
 ```
 
-一卡通 `1.0.6` 和缴费查询 `1.0.5` 的安装包分别输出到 `artifacts/1.0.6/` 和 `artifacts/1.0.5/`。市场从固定公开源码版本直接打包 `plugins/` 下对应的插件目录。
+一卡通 `1.0.7` 和缴费查询 `1.0.6` 的安装包分别输出到 `artifacts/1.0.7/` 和 `artifacts/1.0.6/`。市场从固定公开源码版本直接打包 `plugins/` 下对应的插件目录。
 
 [一卡通原始 PR](https://github.com/Youwenqwq/orahako/pull/16) · [缴费原始 PR](https://github.com/Youwenqwq/orahako/pull/15) · [GPL v3 许可证](./LICENSE)

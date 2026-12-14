@@ -5,10 +5,10 @@
   "license": "GPL-3.0-only",
   "scripts": {
     "build": "npm run build:ecard && npm run build:epay && npm run build:campus-shell && npm run build:campus-sleep && npm run build:friends-wine",
-    "build:ecard": "orahako pack plugins/ecard artifacts/1.0.6/kindness.ecard.zip",
-    "build:epay": "orahako pack plugins/epay artifacts/1.0.5/kindness.epay.zip",
+    "build:ecard": "orahako pack plugins/ecard artifacts/1.0.7/kindness.ecard.zip",
+    "build:epay": "orahako pack plugins/epay artifacts/1.0.6/kindness.epay.zip",
     "build:campus-shell": "orahako pack plugins/campus-shell artifacts/release/campus-shell/1.3.0/kindness.campus-shell.zip",
-    "build:campus-sleep": "orahako pack plugins/campus-sleep artifacts/release/campus-sleep/1.0.0/kindness.campus-sleep.zip",
+    "build:campus-sleep": "orahako pack plugins/campus-sleep artifacts/release/campus-sleep/1.0.1/kindness.campus-sleep.zip",
     "build:friends-wine": "orahako pack plugins/friends-wine artifacts/release/friends-wine/1.0.0/kindness.friends-wine.zip",
     "typecheck": "tsc --noEmit",
     "test": "vitest run plugins"

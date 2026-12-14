@@ -13,6 +13,7 @@ import {
 } from "@orahako/academic-sdk"
 import { headerSingle, type HttpResponse, type ObservableSource } from "@orahako/sdk"
 import { fetchServicePage, readResponseText, safeProviderError, ServiceRequestError, ticketHandoff } from "../../shared/service-request"
+import { isPlainRecord, quoteLooseJsonKeys } from "../../shared/ysu-cas"
 import type { EcardBalance, EcardSessionStatus } from "./types"
 
 export const ECARD_BASE_URL = "https://ehall.ysu.edu.cn"
@@ -35,10 +36,6 @@ export class EcardNotLoggedInError extends EcardProtocolError {
   }
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
 function isLoginPage(text: string): boolean {
   const html = text.replace(/<!--[\s\S]*?(?:-->|$)/g, " ")
   return (
@@ -57,8 +54,13 @@ function responseUrl(value: string, base?: string): URL {
 }
 
 function isCasLoginUrl(url: URL): boolean {
-  return (url.origin === ECARD_BASE_URL || url.origin === "https://cer.ysu.edu.cn") &&
-    (/^\/authserver\/login\/?$/.test(url.pathname) || url.pathname === "/authserver/reAuthCheck/reAuthLoginView.do")
+  if (url.origin === "https://cer.ysu.edu.cn") {
+    return /^\/authserver\/login\/?$/.test(url.pathname) || url.pathname === "/authserver/reAuthCheck/reAuthLoginView.do"
+  }
+  return url.origin === ECARD_BASE_URL && (
+    /^\/(?:authserver\/)?login\/?$/i.test(url.pathname) ||
+    url.pathname === "/authserver/reAuthCheck/reAuthLoginView.do"
+  )
 }
 
 function str(v: unknown): string {
@@ -66,15 +68,7 @@ function str(v: unknown): string {
 }
 
 function parseLooseJson(input: string): unknown {
-  if (typeof input !== "string" || input.length > MAX_JSON_LEN) {
-    throw new Error("parseLooseJson: input too large or not a string")
-  }
-  const pre = input.replace(
-    /"(?:[^"\\]|\\[\s\S])*"|([{\[,]\s*)([A-Za-z_$][\w$]*)(\s*:)/g,
-    (token, prefix: string | undefined, key: string, colon: string) =>
-      prefix === undefined ? token : `${prefix}"${key}"${colon}`
-  )
-  return JSON.parse(pre)
+  return JSON.parse(quoteLooseJsonKeys(input, MAX_JSON_LEN))
 }
 
 function parseBalance(value: unknown): number {

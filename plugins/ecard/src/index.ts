@@ -1,8 +1,9 @@
 import { CreditCard } from "lucide-react"
 import manifest from "../manifest.json"
-import { hasSlice, requireSlice } from "@orahako/academic-sdk"
+import { requireSlice } from "@orahako/academic-sdk"
 import { definePlugin, validatePluginManifest } from "@orahako/sdk"
 import { createLastResultQuery } from "../../shared/last-result-query"
+import { canQueryYsuCas } from "../../shared/ysu-cas"
 import { createEcardClient } from "./client"
 import { ecardDictionary, type EcardDictionary } from "./dictionary"
 import {
@@ -42,23 +43,14 @@ export const ecardPlugin = definePlugin({
     i18n.register(ecardDictionary)
     let disposed = false
 
-    query.registerPolicy(ECARD_PLUGIN_ID, { ttl: ONE_HOUR_TTL_MS, persist: false })
+    const unregisterPolicy = query.registerPolicy(ECARD_PLUGIN_ID, { ttl: ONE_HOUR_TTL_MS, persist: false })
     const ecardClient = createEcardClient(session, undefined, provider.state)
 
     const ecardSource = createLastResultQuery<EcardSessionStatus>(query.source, session.state, provider.state, {
       feature: ECARD_PLUGIN_ID,
       slice: "cas",
-      enabled: () => {
-        const activeProvider = provider.getSnapshot().provider
-        const auth = session.getSnapshot()
-        return (
-          !disposed &&
-          auth.hasHydrated && auth.isAuthenticated && !auth.sessionExpired &&
-          Boolean(auth.username) && Boolean(auth.credential) &&
-          activeProvider?.id === "ysu" &&
-          hasSlice(activeProvider, "cas")
-        )
-      },
+      requireActiveSession: true,
+      enabled: () => !disposed && canQueryYsuCas(provider.getSnapshot(), session.getSnapshot(), false),
       fetcher: (activeProvider) => ecardClient.fetchBalance(requireSlice(activeProvider, "cas")),
     })
     const pullRefresh = {
@@ -128,6 +120,7 @@ export const ecardPlugin = definePlugin({
 
     ctx.effect(() => () => {
       disposed = true
+      unregisterPolicy?.()
       ecardSource.dispose()
       ecardClient.reset()
     })

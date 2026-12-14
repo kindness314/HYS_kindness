@@ -51,9 +51,32 @@ describe("campus timetable", () => {
     expect(markup).not.toContain("星期二")
   })
 
-  it("opens route-decoded course ids containing a literal percent", () => {
+  it("shows an unrestricted recurring course with an empty week list", () => {
+    vi.setSystemTime(new Date("2026-09-07T16:30:00Z"))
+    const unrestricted = { ...recurring, weekList: [] }
+    const markup = renderToStaticMarkup(<Timetable schedule={{ ...schedule, allEntries: [unrestricted] }} screen="timetable" move={move} />)
+    expect(markup).toContain(recurring.title)
+  })
+
+  it("uses the course occurrence supplied by the teaching agenda despite the selected timetable week", () => {
+    vi.setSystemTime(new Date("2026-09-07T16:30:00Z"))
+    const markup = renderToStaticMarkup(<Timetable schedule={schedule} screen="course" item={recurring.id}
+      occurrenceDate="2026-09-08" selection={{ weekChoice: "week-3", view: "week" }} move={move} />)
+    expect(markup).toMatch(/datetime="2026-09-08"/i)
+    expect(markup).toContain("星期二")
+  })
+
+  it.each(["2026-09-01", "2026-09-09", "2026-09-31"])("rejects an occurrence outside the declared class dates: %s", (occurrenceDate) => {
+    const markup = renderToStaticMarkup(<Timetable schedule={schedule} screen="course" item={recurring.id} occurrenceDate={occurrenceDate} move={move} />)
+    expect(markup).toContain("课程详情暂不可用")
+    expect(markup).not.toContain(recurring.title)
+  })
+
+  it("opens legacy route-decoded IDs without assigning a guessed date to recurring classes", () => {
+    vi.setSystemTime(new Date("2026-09-07T16:30:00Z"))
     const markup = renderToStaticMarkup(<Timetable schedule={schedule} screen="course" item={recurring.id} move={move} />)
     expect(markup).toContain(recurring.title)
+    expect(markup).not.toContain("<time")
   })
 
   it("formats a dated course for English while preserving its machine-readable date", () => {

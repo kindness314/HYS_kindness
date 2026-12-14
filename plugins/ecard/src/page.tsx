@@ -1,12 +1,11 @@
 import { CreditCard } from "lucide-react"
 import {
   hasSlice,
-  isProviderError,
-  ProviderErrorCode,
   type ProviderRuntimeSnapshot,
   type QuerySnapshot,
   type SessionSnapshot,
 } from "@orahako/academic-sdk"
+import { canQueryYsuCas, isAuthError } from "../../shared/ysu-cas"
 import type { EcardSessionStatus } from "./types"
 import type { DerivedComponentProps, ObservableSource, SlotComponent } from "@orahako/sdk"
 import {
@@ -39,32 +38,7 @@ export type EcardPageProps = DerivedComponentProps<
   EcardPageInject
 >
 
-function canQueryEcard(provider: ProviderRuntimeSnapshot, session: SessionSnapshot): boolean {
-  return (
-    provider.provider?.id === "ysu" &&
-    hasSlice(provider.provider, "cas") &&
-    provider.status === "ready" &&
-    session.hasHydrated &&
-    Boolean(session.username) &&
-    Boolean(session.credential) &&
-    session.isAuthenticated && !session.sessionExpired
-  )
-}
-
-export function isEcardAuthError(error: Error | null): boolean {
-  if (!error) return false
-  if (isProviderError(error)) {
-    return (
-      error.code === ProviderErrorCode.AUTH_REQUIRED ||
-      error.code === ProviderErrorCode.AUTH_SESSION_EXPIRED
-    )
-  }
-  return (
-    "code" in error &&
-    (error.code === ProviderErrorCode.AUTH_REQUIRED ||
-      error.code === ProviderErrorCode.AUTH_SESSION_EXPIRED)
-  )
-}
+export { isAuthError as isEcardAuthError }
 
 export const EcardPage: SlotComponent<EcardPageProps> = (props) => {
   const { t, locale } = props
@@ -80,8 +54,8 @@ export const EcardPage: SlotComponent<EcardPageProps> = (props) => {
       providerSnap.provider === null)
   const noAccount = session.hasHydrated && !session.username
   const noAuth =
-    !session.isAuthenticated || session.sessionExpired || !session.credential || isEcardAuthError(ecardQuery.error)
-  const enabled = canQueryEcard(providerSnap, session)
+    !session.isAuthenticated || session.sessionExpired || !session.credential || isAuthError(ecardQuery.error)
+  const enabled = canQueryYsuCas(providerSnap, session)
 
   const loading = enabled && (ecardQuery.isLoading || ecardQuery.isRefreshing)
   const balance = enabled ? (ecardQuery.data?.balance ?? null) : null
@@ -96,7 +70,7 @@ export const EcardPage: SlotComponent<EcardPageProps> = (props) => {
 
   const handleRefresh = (): void => {
     if (enabled) {
-      void ecardQuery.refresh()
+      void Promise.resolve(ecardQuery.refresh()).catch(() => {})
     }
   }
 
@@ -199,14 +173,18 @@ export const EcardPage: SlotComponent<EcardPageProps> = (props) => {
               <span className="font-mono">•••• {balance.cardNumberEnding}</span>
             </div>
           )}
-          <div className="flex items-center justify-between py-3 text-sm">
-            <span className="text-muted-foreground">{t("ecard.validUntil")}</span>
-            <span>{balance.availableDate}</span>
-          </div>
-          <div className="flex items-center justify-between py-3 text-sm">
-            <span className="text-muted-foreground">{t("ecard.cardStatus")}</span>
-            <span>{balance.cardStatusName}</span>
-          </div>
+          {balance.availableDate && (
+            <div className="flex items-center justify-between py-3 text-sm">
+              <span className="text-muted-foreground">{t("ecard.validUntil")}</span>
+              <span>{balance.availableDate}</span>
+            </div>
+          )}
+          {balance.cardStatusName && (
+            <div className="flex items-center justify-between py-3 text-sm">
+              <span className="text-muted-foreground">{t("ecard.cardStatus")}</span>
+              <span>{balance.cardStatusName}</span>
+            </div>
+          )}
           {updatedAt !== null && (
             <p className="py-2.5 text-xs text-muted-foreground">
               {t("ecard.updatedAt", {

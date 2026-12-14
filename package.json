@@ -4,25 +4,26 @@
   "type": "module",
   "license": "GPL-3.0-only",
   "scripts": {
-    "build": "npm run build:ecard && npm run build:epay && npm run build:campus-shell && npm run build:campus-sleep",
+    "build": "npm run build:ecard && npm run build:epay && npm run build:campus-shell && npm run build:campus-sleep && npm run build:friends-wine",
     "build:ecard": "orahako pack plugins/ecard artifacts/1.0.6/kindness.ecard.zip",
     "build:epay": "orahako pack plugins/epay artifacts/1.0.5/kindness.epay.zip",
-    "build:campus-shell": "orahako pack plugins/campus-shell artifacts/release/campus-shell/1.0.0/kindness.campus-shell.zip",
+    "build:campus-shell": "orahako pack plugins/campus-shell artifacts/release/campus-shell/1.3.0/kindness.campus-shell.zip",
     "build:campus-sleep": "orahako pack plugins/campus-sleep artifacts/release/campus-sleep/1.0.0/kindness.campus-sleep.zip",
+    "build:friends-wine": "orahako pack plugins/friends-wine artifacts/release/friends-wine/1.0.0/kindness.friends-wine.zip",
     "typecheck": "tsc --noEmit",
     "test": "vitest run plugins"
   },
   "dependencies": {
-    "@orahako/sdk": "0.1.2",
-    "@orahako/academic-sdk": "0.1.2",
-    "@orahako/ui-primitives": "0.1.2",
+    "@orahako/sdk": "0.5.1",
+    "@orahako/academic-sdk": "0.5.1",
+    "@orahako/ui-primitives": "0.5.1",
     "lucide-react": "^1.17.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "sonner": "^2.0.7"
   },
   "devDependencies": {
-    "@orahako/cli": "0.1.2",
+    "@orahako/cli": "0.5.1",
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",

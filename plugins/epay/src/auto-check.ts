@@ -25,7 +25,7 @@ export interface EpayAutoCheckOptions {
 }
 
 export interface EpayAutoChecker {
-  sync(): Promise<void> | undefined
+  sync(options?: { readonly foreground?: boolean }): Promise<void> | undefined
   dispose(): void
 }
 
@@ -233,14 +233,14 @@ export function createEpayAutoChecker({
   }
 
   return {
-    sync() {
+    sync(options?: { readonly foreground?: boolean }) {
       if (disposed) return
       if (visibleReminder && !isCurrent(visibleReminder.target)) dismissReminder()
       const hadPending = pendingDelivery !== null
       const pending = readPendingDelivery()
       const next = readTarget(active)
       if (next === active) {
-        if (next && hadPending) return check(next, pending)
+        if (next && (hadPending || options?.foreground)) return check(next, pending)
         return
       }
       active = next

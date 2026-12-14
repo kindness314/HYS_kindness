@@ -7,6 +7,7 @@ export interface HostDestination {
   readonly route?: string
   readonly params?: Readonly<Record<string, string | number>>
   readonly icon?: PluginIcon
+  readonly capability?: string
 }
 
 export interface Service {
@@ -57,7 +58,48 @@ const catalog = Object.entries(groups).flatMap(([category, labels]) =>
   labels.map((label) => ({ id: `${category}/${label}`, category, label, plugins: mappings[label] }))
 )
 
-const systemPlugins = ["orahako.settings", "orahako.profile", "orahako.plugin-manager", "orahako.notifications", "orahako.auth-ui", "orahako.onboarding"]
+const systemPlugins = ["orahako.settings", "orahako.profile", "orahako.plugin-manager", "orahako.notifications", "orahako.auth-ui", "orahako.onboarding", "kindness.campus-sleep"]
+
+const campusMessagePattern = /通知|消息|讯息|notice|message|inbox/i
+const campusStudentAffairsPattern = /查寝|签到|考勤|打卡|请销假|请假|leave|attendance|check[\s-]?in/i
+const campusPublicPattern = /班车|校车|图书|座位|电费|水费|报修|失物|场馆|bus|library|seat|repair/i
+
+function classifyExtension(target: HostDestination): string {
+  const cap = target.capability?.toLowerCase() ?? ""
+  const label = target.label
+  if (cap.includes("attendance") || cap.includes("leave") || campusStudentAffairsPattern.test(label)) {
+    return "学工服务"
+  }
+  if (cap.includes("notification") || cap.includes("message") || campusMessagePattern.test(label) || campusPublicPattern.test(label)) {
+    return "公共服务"
+  }
+  return "酸橙盒扩展"
+}
+
+export function isCampusMessageDestination(target: HostDestination): boolean {
+  if (systemPlugins.includes(target.pluginId) || target.pluginId.startsWith("orahako.")) return false
+  const cap = target.capability?.toLowerCase() ?? ""
+  return cap.includes("notification") || cap.includes("message") || campusMessagePattern.test(target.label)
+}
+
+export function findCampusMessageCenter(services: readonly Service[]): Service | undefined {
+  return services.find(({ target }) => isCampusMessageDestination(target))
+}
+
+export function findCampusLifeServices(services: readonly Service[]): readonly Service[] {
+  return services.filter(({ target }) => {
+    if (target.pluginId.startsWith("orahako.") || target.pluginId.startsWith("kindness.")) return false
+    const cap = target.capability?.toLowerCase() ?? ""
+    return (
+      cap.includes("attendance")
+      || cap.includes("leave")
+      || cap.includes("notification")
+      || campusStudentAffairsPattern.test(target.label)
+      || campusMessagePattern.test(target.label)
+      || campusPublicPattern.test(target.label)
+    )
+  })
+}
 
 export function buildCatalog(destinations: readonly HostDestination[]): readonly Service[] {
   const mapped = new Set(catalog.flatMap(({ plugins }) => plugins ?? []))
@@ -76,7 +118,7 @@ export function buildCatalog(destinations: readonly HostDestination[]): readonly
     if (seen.has(id)) continue
     seen.add(id)
     if (target.pluginId === "orahako.announcement" || target.pluginId === "orahako.updater" || target.pluginId === "orahako.shell") continue
-    services.push({ id, category: "酸橙盒扩展", label: target.label, target })
+    services.push({ id, category: classifyExtension(target), label: target.label, target })
   }
   return services
 }

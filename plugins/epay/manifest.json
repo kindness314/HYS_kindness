@@ -8,6 +8,8 @@
   "styles": ["dist/tailwind.css"],
   "minAppVersion": "0.15.0-canary.8",
   "author": "kindness314",
+  "homepage": "https://github.com/kindness314/HYS_kindness/tree/main/plugins/epay",
+  "categories": ["campus"],
   "description": "查询燕山大学已缴及待缴费用，打开应用时提醒未缴金额。",
   "providerIndependent": true,
   "hosts": ["epay.ysu.edu.cn"],

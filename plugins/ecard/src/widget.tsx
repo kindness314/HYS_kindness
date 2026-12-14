@@ -22,7 +22,7 @@ import {
   useIsMobile,
 } from "@orahako/ui-primitives"
 import type { EcardDictionary } from "./dictionary"
-import { isEcardAuthError } from "./page"
+import { canQueryYsuCas, isAuthError } from "../../shared/ysu-cas"
 
 export const ECARD_BALANCE_WIDGET_ID = "kindness-ecard-balance"
 
@@ -74,14 +74,8 @@ export const EcardSummaryWidget: SlotComponent<EcardSummaryWidgetProps> = (props
       providerSnap.provider === null)
   const noAccount = session.hasHydrated && !session.username
   const noAuth =
-    !session.isAuthenticated || session.sessionExpired || !session.credential || isEcardAuthError(ecardQuery.error)
-  const enabled =
-    available &&
-    providerSnap.status === "ready" &&
-    session.hasHydrated &&
-    Boolean(session.username) &&
-    Boolean(session.credential) &&
-    session.isAuthenticated && !session.sessionExpired
+    !session.isAuthenticated || session.sessionExpired || !session.credential || isAuthError(ecardQuery.error)
+  const enabled = canQueryYsuCas(providerSnap, session)
 
   const loading = enabled && (ecardQuery.isLoading || ecardQuery.isRefreshing)
   const data = enabled ? ecardQuery.data : undefined
@@ -198,7 +192,7 @@ export const EcardSummaryWidget: SlotComponent<EcardSummaryWidgetProps> = (props
             size="sm"
             className="self-start"
             disabled={loading}
-            onClick={() => void ecardQuery.refresh()}
+            onClick={() => void Promise.resolve(ecardQuery.refresh()).catch(() => {})}
           >
             <RefreshCw data-icon="inline-start" className={cn(loading && "animate-spin")} />
             {t("ecard.retry")}

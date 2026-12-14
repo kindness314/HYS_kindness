@@ -396,4 +396,37 @@ describe("payment client protocol", () => {
     await client.fetchPending(cas)
     expect(fetchWithJar.mock.calls[2]![0]).not.toBe(fetchWithJar.mock.calls[0]![0])
   })
+
+  it("reuses a dataset returned directly by the CAS handshake without fetching allPay twice", async () => {
+    const historyRow = ["p1", "学费", 4800, "2", "0", "2025-09-02"]
+    const fetchWithJar = vi.fn(async (_jar: CookieJar, request: HttpRequest) => {
+      if (request.url === `${historyPath}?ticket=test-ticket`) {
+        return response(historyPath, paymentHtml([historyRow]))
+      }
+      if (request.url === pendingPath) return response(pendingPath, paymentHtml([pendingRow]))
+      return response(historyPath, paymentHtml([historyRow]))
+    })
+    const cas: CasSlice = {
+      acquireServiceTicket: vi.fn(async (service: string) => ({
+        ticket: "test-ticket", redirectUrl: `${service}?ticket=test-ticket`,
+      })),
+    }
+    const client = createEpayClient({
+      getSnapshot: () => account,
+      subscribe: () => () => {},
+      createCookieJar: () => new SimpleCookieJar(),
+      fetchWithJar,
+    })
+
+    const first = await client.fetchPayments(cas)
+    expect(first.pending.data?.unpaid.map((r) => r.id)).toEqual(["u1"])
+    expect(first.history.data?.records.map((r) => r.id)).toEqual(["p1"])
+    expect(fetchWithJar.mock.calls.map(([, req]) => req.url).sort()).toEqual([
+      `${historyPath}?ticket=test-ticket`,
+      pendingPath,
+    ])
+
+    await client.fetchPayments(cas)
+    expect(fetchWithJar.mock.calls.filter(([, req]) => req.url === historyPath)).toHaveLength(1)
+  })
 })

@@ -15,7 +15,7 @@ export function selectQuote(
   const seen = new Set<string>()
   for (const [key, ids] of Object.entries(history)) {
     const seenDay = Number(key)
-    if (seenDay < day - 29 || !ids?.length) continue
+    if (!Number.isInteger(seenDay) || seenDay < day - 29 || !ids?.length) continue
     kept[seenDay] = ids
     for (const id of ids) seen.add(id)
   }

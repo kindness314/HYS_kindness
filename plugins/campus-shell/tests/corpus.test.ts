@@ -24,6 +24,9 @@ describe("bundled literature", () => {
       if (!/^[0-9a-f]{16}$/.test(id) || !key || !author.trim() || !work.trim()) {
         throw new Error(`Invalid quote or attribution for ${id}`)
       }
+      if (/[\uE000-\uF8FF\uFFFD\uFE50-\uFE6F]/.test(`${text}${author}${work}`)) {
+        throw new Error(`Private-use or malformed character in quote ${id}`)
+      }
       normalized.add(key)
       const workKey = `${author}\0${work}`
       counts.set(workKey, (counts.get(workKey) ?? 0) - 1)

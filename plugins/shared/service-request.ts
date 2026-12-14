@@ -40,7 +40,7 @@ export async function fetchServicePage(
   timeoutMs: number,
   checkUrl: (url: URL) => void,
 ): Promise<{ response: HttpResponse; url: URL }> {
-  let url = initialUrl
+  let url = new URL(initialUrl.href)
   for (let hop = 0; ; hop++) {
     checkUrl(url)
     url.hash = ""

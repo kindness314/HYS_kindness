@@ -266,4 +266,27 @@ describe("same-session query history", () => {
     expect(source.getSnapshot().data).toBeUndefined()
     source.dispose()
   })
+
+  it("notifies subscribers when provider generation changes", async () => {
+    const { source, succeed, provider } = setup()
+    await succeed()
+    let notifications = 0
+    const unsubscribe = source.subscribe(() => { notifications++ })
+    provider.set({ ...provider.getSnapshot(), generation: 2 })
+    expect(notifications).toBe(1)
+    unsubscribe()
+    source.dispose()
+  })
+
+  it("masks stale raw host cache across sign-out and account switch until fresh data commits", async () => {
+    const { source, succeed, session, host, initial, fetch } = setup()
+    await succeed()
+    // Host retains prior user's successful snapshot after sign-out / account switch
+    session.set({ ...signedIn, username: "20269999" })
+    expect(source.getSnapshot()).toMatchObject({ data: undefined, updatedAt: null })
+    const freshData = await fetch()
+    host.set({ ...initial, status: "success", data: freshData, updatedAt: 300 })
+    expect(source.getSnapshot()).toMatchObject({ data: 42, updatedAt: 300 })
+    source.dispose()
+  })
 })

@@ -50,6 +50,8 @@ async function mount({
   locale = "zh",
   backends,
   sessionSource,
+  native,
+  router,
 }: {
   session?: SessionSnapshot
   provider?: ProviderRuntimeSnapshot
@@ -59,6 +61,8 @@ async function mount({
   backends?: PluginStorageService
   plugin?: typeof epayPlugin
   sessionSource?: ReturnType<typeof createObservableSource<SessionSnapshot>>
+  native?: { readonly isNative: boolean; readonly onForeground?: (listener: () => void) => () => void }
+  router?: { push(target: { route: string }): void }
 } = {}) {
   const cleanups: (() => void)[] = []
   const sessionState = sessionSource ?? createObservableSource(session)
@@ -93,6 +97,8 @@ async function mount({
       createCookieJar: () => new SimpleCookieJar(), fetchWithJar,
     },
     query: { registerPolicy: () => () => {}, source: () => ({ getSnapshot: () => ({ refresh }) }) },
+    ...(native ? { native } : {}),
+    ...(router ? { router } : {}),
     effect(register: () => () => void) { cleanups.push(register()) },
   }
   await plugin.apply(context as unknown as Parameters<typeof epayPlugin.apply>[0], {})
@@ -493,5 +499,68 @@ describe("production unpaid-fee reminder", () => {
     expect(writeSecure).not.toHaveBeenCalled()
     expect(await local.getItem("epay-settings")).toBe(optIn)
     restarted.dispose()
+  })
+
+  it("supports foreground reminders and secure cooldowns on non-Capacitor native hosts (e.g. HarmonyOS)", async () => {
+    const doc = new TestDocument()
+    doc.visibilityState = "hidden"
+    vi.stubGlobal("document", doc)
+    vi.stubGlobal("window", new EventTarget())
+    const local = memoryBackend({ "epay-settings": optIn })
+    const secure = memoryBackend()
+    const writeSecure = vi.spyOn(secure, "setItem")
+    const backends = { local, secure }
+    const push = vi.fn()
+
+    const first = await mount({ backends, native: { isNative: true }, router: { push } })
+    await flush()
+    expect(first.showToast).not.toHaveBeenCalled()
+
+    doc.setVisibility("visible")
+    await flush()
+    expect(first.showToast).toHaveBeenCalledOnce()
+    expect(writeSecure).toHaveBeenCalledOnce()
+    const toastOptions = first.showToast.mock.calls[0]?.[1] as { action?: { onClick?: () => void } } | undefined
+    toastOptions?.action?.onClick?.()
+    expect(push).toHaveBeenCalledWith({ route: "kindness-epay" })
+    first.dispose()
+
+    first.showToast.mockClear()
+    const restarted = await mount({ backends, native: { isNative: true } })
+    await flush()
+    expect(restarted.requestedPaths()).toEqual([])
+    expect(restarted.showToast).not.toHaveBeenCalled()
+    restarted.dispose()
+  })
+
+  it("subscribes to SDK 0.5.1 native.onForeground without requiring DOM hidden event and cleans up on dispose", async () => {
+    const doc = new TestDocument()
+    vi.stubGlobal("document", doc)
+    vi.stubGlobal("window", {})
+    let fireForeground: (() => void) | undefined
+    const unsubscribe = vi.fn()
+    const onForeground = vi.fn((listener: () => void) => {
+      fireForeground = listener
+      return unsubscribe
+    })
+    const pending = vi.fn(() => Promise.resolve(unpaid)).mockResolvedValueOnce("<html>no fee table</html>")
+
+    const app = await mount({ pending, native: { isNative: true, onForeground } })
+    await flush()
+    expect(onForeground).toHaveBeenCalledOnce()
+    expect(pending).toHaveBeenCalledTimes(1)
+    expect(app.showToast).not.toHaveBeenCalled()
+
+    // Trigger native foreground event directly without any prior DOM hidden transition
+    fireForeground?.()
+    await flush()
+    expect(pending).toHaveBeenCalledTimes(2)
+    expect(app.showToast).toHaveBeenCalledOnce()
+
+    app.dispose()
+    expect(unsubscribe).toHaveBeenCalledOnce()
+    fireForeground?.()
+    await flush()
+    expect(pending).toHaveBeenCalledTimes(2)
   })
 })

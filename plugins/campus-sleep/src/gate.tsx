@@ -1,7 +1,7 @@
 import { ArrowLeft } from "lucide-react"
 import { defineDictionary, type PluginNavigationService, type PluginRouterService, type PluginSlotService, type RouteLocation } from "@orahako/sdk"
-import { useEffect, useState, type ReactNode } from "react"
-import { backWithoutDelay, waitForPage } from "./delay"
+import { useCallback, useEffect, useState, type ReactNode } from "react"
+import { shouldSkipForBack, startBackWithoutDelay, waitForPage, type BackSkipState } from "./delay"
 import "./gate.css"
 
 declare module "@orahako/sdk" {
@@ -16,25 +16,29 @@ const sleepDictionary = defineDictionary({
   en: { loading: "Loading…", back: "Go back", skip: "Skip" },
 })
 
-function PageDelay({ children, skip, onBack, loadingLabel, backLabel, skipLabel }: {
+function PageDelay({ children, skip, onBack, onReveal, loadingLabel, backLabel, skipLabel }: {
   children: ReactNode
   skip: boolean
   onBack: () => void
+  onReveal: () => void
   loadingLabel: string
   backLabel: string
   skipLabel: string
 }) {
   const [ready, setReady] = useState(skip)
   useEffect(() => {
-    if (!ready) return waitForPage(() => setReady(true))
-  }, [ready])
+    if (!ready) return waitForPage(() => {
+      onReveal()
+      setReady(true)
+    })
+  }, [ready, onReveal])
 
   return ready ? children : <div className="kc-sleep-screen">
     <header className="kc-sleep-actions">
       <button type="button" className="kc-sleep-back" aria-label={backLabel} onClick={onBack}>
         <ArrowLeft size={22} aria-hidden="true" />
       </button>
-      <button type="button" className="kc-sleep-skip" onClick={() => setReady(true)}>{skipLabel}</button>
+      <button type="button" className="kc-sleep-skip" onClick={() => { onReveal(); setReady(true) }}>{skipLabel}</button>
     </header>
     <div className="kc-sleep-status" role="status">
       <span className="kc-sleep-ring" aria-hidden="true" />
@@ -62,15 +66,24 @@ export function registerSleepGate({ slots, router, navigation }: {
     inject: () => ({ hooks: { location: router.current } }),
   }, function SleepGate(props) {
     const location = props.useLocation()
-    const [skipKey, setSkipKey] = useState<string>()
+    const [backSkip, setBackSkip] = useState<BackSkipState>()
     const key = routeKey(location)
-    const skip = skipKey === key
+    const skip = shouldSkipForBack(backSkip, key)
     useEffect(() => {
-      if (skip) setSkipKey(undefined)
+      if (skip) setBackSkip(undefined)
     }, [skip])
 
-    return <PageDelay key={key} skip={skip} onBack={() => setSkipKey(backWithoutDelay(router, routeKey))}
-      loadingLabel={props.t("loading")} backLabel={props.t("back")} skipLabel={props.t("skip")}>
+    const clearBackSkip = useCallback(() => setBackSkip(undefined), [])
+
+    return <PageDelay
+      key={key}
+      skip={skip}
+      onBack={() => setBackSkip(startBackWithoutDelay(router, routeKey))}
+      onReveal={clearBackSkip}
+      loadingLabel={props.t("loading")}
+      backLabel={props.t("back")}
+      skipLabel={props.t("skip")}
+    >
       {props.children}
     </PageDelay>
   }))

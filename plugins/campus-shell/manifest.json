@@ -1,7 +1,7 @@
 {
   "id": "kindness.campus-shell",
   "name": "今日校园界面",
-  "version": "1.0.0",
+  "version": "1.3.0",
   "apiVersion": 1,
   "kind": "shell",
   "entry": "dist/index.js",

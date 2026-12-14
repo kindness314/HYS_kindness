@@ -230,6 +230,7 @@ describe("kindness.ecard", () => {
     [200, 'https://cer.ysu.edu.cn/authserver/login', '', true],
     [200, 'https://cer.ysu.edu.cn/authserver/reAuthCheck/reAuthLoginView.do?isMultifactor=true', '', true],
     [302, '', 'https://cer.ysu.edu.cn/authserver/reAuthCheck/reAuthLoginView.do?isMultifactor=true', true],
+    [302, '', '/login?service=ecard', true],
     [302, '', '/authserver/reAuthCheck/reAuthLoginView.do.extra', false],
     [302, '', 'https://cer.ysu.edu.cn.invalid/authserver/reAuthCheck/reAuthLoginView.do', false],
     [302, '', '/maintenance?next=/authserver/reAuthCheck/reAuthLoginView.do', false],
@@ -399,5 +400,15 @@ describe("kindness.ecard", () => {
       expect(markup).toContain("Student ID unavailable")
       expect(markup).not.toContain("128.60")
     }
+  })
+
+  it("hides empty optional card metadata rows", () => {
+    const props = pageProps(account, {
+      data: { ready: true, balance: { balance: 10, cardNumberEnding: "", availableDate: "", cardStatusName: "" } },
+    })
+    const markup = renderToStaticMarkup(<EcardPage {...props} />)
+    expect(markup).toContain("¥10.00")
+    expect(markup).not.toContain("Valid Until")
+    expect(markup).not.toContain("Status")
   })
 })

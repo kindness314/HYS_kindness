@@ -54,6 +54,7 @@ export function createLastResultQuery<T>(
     const runtime = provider.getSnapshot()
     if (!current.isAuthenticated || !current.hasHydrated || current.activeSchoolId !== owner.activeSchoolId ||
       current.username !== owner.username || runtime.generation !== generation || runtime.schoolId !== owner.activeSchoolId) {
+      awaitingFreshData = true
       clear()
     } else if (current.credential !== owner.credential) {
       const raw = source.getSnapshot()
@@ -134,7 +135,8 @@ export function createLastResultQuery<T>(
         listener()
       })
       const offSession = session.subscribe(() => { checkOwner(); listener() })
-      return () => { offSource(); offSession() }
+      const offProvider = provider.subscribe(() => { checkOwner(); listener() })
+      return () => { offSource(); offSession(); offProvider() }
     },
     getSnapshot(): QuerySnapshot<T> {
       const raw = source.getSnapshot()

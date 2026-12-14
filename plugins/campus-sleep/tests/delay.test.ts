@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createObservableSource, parseRouteLocation, type RouteLocation } from "@orahako/sdk"
-import { backWithoutDelay, waitForPage } from "../src/delay"
+import { ASYNC_BACK_WINDOW_MS, backWithoutDelay, shouldSkipForBack, startBackWithoutDelay, waitForPage } from "../src/delay"
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -34,5 +34,18 @@ describe("page loading delay", () => {
     const back = () => current.set(parseRouteLocation("/?route=overview"))
     expect(backWithoutDelay({ current, back }, key)).toBe("overview")
     expect(backWithoutDelay({ current, back }, key)).toBeUndefined()
+  })
+
+  it("skips delay when router.back settles asynchronously via popstate", () => {
+    const current = createObservableSource(parseRouteLocation("/?route=services"))
+    const key = (location: RouteLocation) => location.route
+    let now = 1_000
+    const state = startBackWithoutDelay({ current, back: () => {} }, key, () => now)
+    expect(state).toEqual({ mode: "pending", fromKey: "services", at: 1_000 })
+    expect(shouldSkipForBack(state, "services", () => now)).toBe(false)
+    now += 50
+    expect(shouldSkipForBack(state, "overview", () => now)).toBe(true)
+    now += ASYNC_BACK_WINDOW_MS
+    expect(shouldSkipForBack(state, "overview", () => now)).toBe(false)
   })
 })

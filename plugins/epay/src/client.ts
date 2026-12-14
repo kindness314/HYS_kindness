@@ -8,10 +8,13 @@ import {
   type CasServiceTicket,
   type CasSlice,
   type CookieJar,
+  type ProviderRuntimeSnapshot,
   type SessionService,
   type SessionSnapshot,
 } from "@orahako/academic-sdk"
+import type { ObservableSource } from "@orahako/sdk"
 import { fetchServicePage, readResponseText, safeProviderError, ServiceRequestError, serviceUrl, ticketHandoff } from "../../shared/service-request"
+import { isPlainRecord, quoteLooseJsonKeys } from "../../shared/ysu-cas"
 import type { EpayHistory, EpayPending, EpayRecord, EpayRecordStatus, EpaySection, EpaySessionStatus } from "./types"
 
 export const EPAY_BASE_URL = "https://epay.ysu.edu.cn"
@@ -19,6 +22,7 @@ const CAS_ORIGIN = "https://cer.ysu.edu.cn"
 export const EPAY_SERVICE_PATH = "/pay/allPay.html"
 const INDEX_PATH = "/pay/index.html"
 const MAX_HTML_LEN = 2 * 1024 * 1024 // 2 MiB
+const HANDSHAKE_REUSE_TTL_MS = 5_000
 
 export class EpayProtocolError extends Error {
   constructor(message: string) {
@@ -34,10 +38,6 @@ export class EpayNotLoggedInError extends EpayProtocolError {
   }
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
 function asRecord(value: unknown): Record<string, unknown> {
   return isPlainRecord(value) ? value : {}
 }
@@ -48,14 +48,7 @@ function str(v: unknown): string {
 }
 
 function parseLooseJson(input: string): unknown {
-  if (typeof input !== "string" || input.length > MAX_HTML_LEN) {
-    throw new Error("parseLooseJson: input too large or not a string")
-  }
-  const pre = input.replace(
-    /"(?:[^"\\]|\\[\s\S])*"|([{\[,]\s*)([A-Za-z_$][\w$]*)(\s*:)/g,
-    (token, prefix: string | undefined, key: string, colon: string) =>
-      prefix === undefined ? token : `${prefix}"${key}"${colon}`
-  )
+  const pre = quoteLooseJsonKeys(input, MAX_HTML_LEN)
   const parsed: unknown = JSON.parse(pre)
   if (hasDuplicateJsonKeys(pre)) throw new EpayProtocolError("duplicate payment data key")
   return parsed
@@ -412,8 +405,10 @@ interface EpayConnection {
   cas: CasSlice
   jar: CookieJar
   account: SessionSnapshot
+  generation: number | undefined
   revoked: RevocationCode | null
   authorization: Promise<void> | null
+  handshakeHistory: { html: string; at: number } | null
   pending: Promise<EpayPending> | null
   payments: Promise<EpaySessionStatus> | null
 }
@@ -421,12 +416,14 @@ interface EpayConnection {
 export interface EpayClient {
   fetchPending(cas: CasSlice): Promise<EpayRecord[]>
   fetchPayments(cas: CasSlice): Promise<EpaySessionStatus>
+  invalidatePending(): void
   reset(): void
 }
 
 export function createEpayClient(
   session: Pick<SessionService, "getSnapshot" | "subscribe" | "createCookieJar" | "fetchWithJar">,
-  timeoutMs = 30_000
+  timeoutMs = 30_000,
+  provider?: ObservableSource<ProviderRuntimeSnapshot>,
 ): EpayClient {
   let connection: EpayConnection | null = null
   let unsubscribe: (() => void) | undefined
@@ -437,13 +434,19 @@ export function createEpayClient(
     unsubscribe = undefined
   }
 
+  function invalidatePending(): void {
+    if (connection) connection.pending = null
+  }
+
   function observeSession(target: EpayConnection, snapshot: SessionSnapshot): void {
     if (target !== connection) return
     const { account } = target
+    const generation = provider?.getSnapshot().generation
     if (
       !snapshot.hasHydrated || !snapshot.isAuthenticated ||
       snapshot.activeSchoolId !== account.activeSchoolId ||
-      snapshot.username !== account.username || snapshot.credential !== account.credential
+      snapshot.username !== account.username || snapshot.credential !== account.credential ||
+      generation !== target.generation
     ) {
       target.revoked = ProviderErrorCode.AUTH_REQUIRED
     } else if (snapshot.sessionExpired) {
@@ -470,14 +473,17 @@ export function createEpayClient(
     if (account.sessionExpired) {
       throw new ProviderError(ProviderErrorCode.AUTH_SESSION_EXPIRED, "缴费会话已过期", undefined, 401)
     }
-    if (connection?.cas === cas) return connection
+    const generation = provider?.getSnapshot().generation
+    if (connection?.cas === cas && connection.generation === generation) return connection
     reset()
     const target: EpayConnection = {
-      cas, jar: session.createCookieJar(), account,
-      revoked: null, authorization: null, pending: null, payments: null,
+      cas, jar: session.createCookieJar(), account, generation,
+      revoked: null, authorization: null, handshakeHistory: null, pending: null, payments: null,
     }
     connection = target
-    unsubscribe = session.subscribe(() => observeSession(target, session.getSnapshot()))
+    const offSession = session.subscribe(() => observeSession(target, session.getSnapshot()))
+    const offProvider = provider?.subscribe(() => observeSession(target, session.getSnapshot()))
+    unsubscribe = () => { offSession(); offProvider?.() }
     return target
   }
 
@@ -521,7 +527,11 @@ export function createEpayClient(
       }
       assertCurrent(target)
       const url = ticketHandoff(handoff, EPAY_BASE_URL, EPAY_SERVICE_PATH)
-      await requestText(target, url, "epay CAS handshake", EPAY_SERVICE_PATH)
+      const text = await requestText(target, url, "epay CAS handshake", EPAY_SERVICE_PATH)
+      const data = extractDObject(text)
+      if (Array.isArray(asRecord(data?.queryResult).rows)) {
+        target.handshakeHistory = { html: text, at: Date.now() }
+      }
     })()
     target.authorization = authorization
     void authorization.catch(() => {
@@ -536,7 +546,17 @@ export function createEpayClient(
       const authorization = ensureAuthorized(target)
       try {
         await authorization
-        const text = await requestText(target, serviceUrl(`${EPAY_BASE_URL}${path}`), "payment page", path)
+        let text: string | null = null
+        if (path === EPAY_SERVICE_PATH && target.handshakeHistory) {
+          const cached = target.handshakeHistory
+          target.handshakeHistory = null
+          if (Date.now() - cached.at < HANDSHAKE_REUSE_TTL_MS) {
+            text = cached.html
+          }
+        }
+        if (text === null) {
+          text = await requestText(target, serviceUrl(`${EPAY_BASE_URL}${path}`), "payment page", path)
+        }
         const data = extractDObject(text)
         const query = asRecord(data?.queryResult)
         if (!Array.isArray(query.rows)) {
@@ -553,12 +573,15 @@ export function createEpayClient(
   }
 
   function readPending(target: EpayConnection): Promise<EpayPending> {
-    target.pending ??= fetchRecordsFromPage(target, INDEX_PATH).then(({ records, complete }) => {
-      if (!complete) throw new EpayProtocolError("pending payment records are incomplete")
-      return { records, unpaid: toUnpaidRecords(records) }
-    }).finally(() => {
-      target.pending = null
-    })
+    if (!target.pending) {
+      const request = fetchRecordsFromPage(target, INDEX_PATH).then(({ records, complete }) => {
+        if (!complete) throw new EpayProtocolError("pending payment records are incomplete")
+        return { records, unpaid: toUnpaidRecords(records) }
+      }).finally(() => {
+        if (target.pending === request) target.pending = null
+      })
+      target.pending = request
+    }
     return target.pending
   }
 
@@ -621,5 +644,5 @@ export function createEpayClient(
     }
   }
 
-  return { fetchPending, fetchPayments, reset }
+  return { fetchPending, fetchPayments, invalidatePending, reset }
 }

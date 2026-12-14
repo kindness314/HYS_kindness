@@ -1,0 +1,17 @@
+{
+  "id": "kindness.friends-wine",
+  "name": "Q弹朋友的酒",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "kind": "feature",
+  "entry": "dist/index.js",
+  "styles": ["dist/index.css"],
+  "minAppVersion": "0.15.0-canary.8",
+  "author": "kindness314",
+  "homepage": "https://github.com/kindness314/HYS_kindness/tree/main/plugins/friends-wine",
+  "categories": ["toybox"],
+  "description": "自动适配各类主题与界面，让课表、盒子、顶栏与文字跟随《朋友的酒》DJ 或任意导入/下载的歌曲实时 Q 弹与可选旋转；声音与旋转默认关闭，可随时开启。",
+  "customHosts": true,
+  "inject": ["slots", "storage", "settings", "assets"],
+  "providerIndependent": true
+}

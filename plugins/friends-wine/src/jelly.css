@@ -1,0 +1,642 @@
+/* Universal theme-agnostic Q-elastic jelly transforms driven by melody & beat CSS variables.
+ * Covers Orahako default shell, Schedule/Timetable grids, Grades, Exams, Overview, Profile,
+ * Campus Shell, and any custom CSS theme without altering colors or breaking fixed overlays. */
+
+:root[data-fw-active="true"] {
+  --fw-bx-a: 1;
+  --fw-by-a: 1;
+  --fw-bt-a: 0px;
+  --fw-br-a: 0deg;
+  --fw-rx-a: 0deg;
+  --fw-ry-a: 0deg;
+  --fw-bx-b: 1;
+  --fw-by-b: 1;
+  --fw-bt-b: 0px;
+  --fw-br-b: 0deg;
+  --fw-rx-b: 0deg;
+  --fw-ry-b: 0deg;
+  --fw-bx-c: 1;
+  --fw-by-c: 1;
+  --fw-bt-c: 0px;
+  --fw-br-c: 0deg;
+  --fw-rx-c: 0deg;
+  --fw-ry-c: 0deg;
+  --fw-tx: 1;
+  --fw-ty: 1;
+  --fw-tt: 0px;
+  --fw-tr: 0deg;
+  --fw-trx: 0deg;
+  --fw-try: 0deg;
+}
+
+/* Phase A boxes: cards, schedule course/exam blocks, tiles, buttons, tabs, avatars, progress bars, nav items */
+:root[data-fw-active="true"] :where(
+  [data-slot="card"],
+  [data-slot="badge"],
+  [data-slot="alert"],
+  [data-slot="avatar"],
+  [data-slot="tabs-trigger"],
+  [data-slot="toggle-group-item"],
+  [data-slot="accordion-item"],
+  [data-slot="progress"],
+  [data-slot="switch"],
+  [data-slot="grouped-list-icon"],
+  [data-schedule-grid] > button,
+  [data-shell-main] :is([data-slot="button"], button:not([data-schedule-section]), a[href]),
+  header :is(button, a, [data-slot="button"], [data-slot="badge"]),
+  .kc-head :is(button, a),
+  .kc-bar :is(button, a),
+  .kc-tt-bar :is(button, a),
+  nav > :is(a, button),
+  .kc-tile,
+  .kc-quote-compact,
+  .kc-profile-status,
+  .kc-profile-group > div,
+  .kc-academic-services,
+  .kc-academic-announcement,
+  .kc-academic-agenda,
+  .kc-academic-id-card,
+  .kc-academic-tile-icon,
+  .kc-profile-status-art,
+  .kc-profile-name > span,
+  .kc-academic-avatar,
+  .kc-tt-card,
+  .kc-tt-day-row,
+  .kc-tt-detail-glass,
+  .kc-tt-weekdays button,
+  .kc-tt-segments,
+  .kc-search,
+  .kc-chips button
+):where(
+  :not([data-fw-ignore]):not([data-fw-ignore] *)
+  :not([data-slot="dialog-content"]):not([data-slot="dialog-content"] *)
+  :not([data-slot="drawer-content"]):not([data-slot="drawer-content"] *)
+  :not(.kc-sleep-screen):not(.kc-sleep-screen *)
+  :not(:has([data-slot="dialog-content"])):not(:has([data-slot="drawer-content"])):not(:has([data-schedule-grid]))
+) {
+  transform-origin: center bottom;
+  transform: translate3d(0, var(--fw-bt-a), 0) scale(var(--fw-bx-a), var(--fw-by-a)) rotate(var(--fw-br-a));
+  will-change: transform;
+}
+
+/* Phase B stagger: 2nd / 5th / 8th siblings ripple like pudding */
+:root[data-fw-active="true"] :where(
+  [data-schedule-grid] > button:nth-of-type(3n + 2),
+  [data-slot="card"]:nth-of-type(3n + 2),
+  [data-slot="card-content"] > :nth-child(3n + 2) [data-slot="grouped-list-icon"],
+  [data-slot="tabs-trigger"]:nth-child(3n + 2),
+  [data-slot="toggle-group-item"]:nth-child(3n + 2),
+  header :is(button, a):nth-of-type(3n + 2),
+  nav > :is(a, button):nth-child(3n + 2),
+  .kc-shortcuts > :nth-child(3n + 2) .kc-tile,
+  .kc-grid > :nth-child(3n + 2) .kc-tile,
+  .kc-academic-services > :nth-child(3n + 2) .kc-academic-tile-icon,
+  .kc-chips > button:nth-child(3n + 2),
+  .kc-tt-slot:nth-child(3n + 2) .kc-tt-card,
+  .kc-tt-weekdays > button:nth-child(3n + 2)
+):where(
+  :not([data-fw-ignore]):not([data-fw-ignore] *)
+  :not([data-slot="dialog-content"]):not([data-slot="dialog-content"] *)
+  :not([data-slot="drawer-content"]):not([data-slot="drawer-content"] *)
+  :not(.kc-sleep-screen):not(.kc-sleep-screen *)
+  :not(:has([data-slot="dialog-content"])):not(:has([data-slot="drawer-content"])):not(:has([data-schedule-grid]))
+) {
+  transform-origin: center bottom;
+  transform: translate3d(0, var(--fw-bt-b), 0) scale(var(--fw-bx-b), var(--fw-by-b)) rotate(var(--fw-br-b));
+  will-change: transform;
+}
+
+/* Phase C stagger: 3rd / 6th / 9th siblings */
+:root[data-fw-active="true"] :where(
+  [data-schedule-grid] > button:nth-of-type(3n),
+  [data-slot="card"]:nth-of-type(3n),
+  [data-slot="card-content"] > :nth-child(3n) [data-slot="grouped-list-icon"],
+  [data-slot="tabs-trigger"]:nth-child(3n),
+  [data-slot="toggle-group-item"]:nth-child(3n),
+  header :is(button, a):nth-of-type(3n),
+  nav > :is(a, button):nth-of-type(3n),
+  .kc-shortcuts > :nth-child(3n) .kc-tile,
+  .kc-grid > :nth-child(3n) .kc-tile,
+  .kc-academic-services > :nth-child(3n) .kc-academic-tile-icon,
+  .kc-chips > button:nth-child(3n),
+  .kc-tt-slot:nth-child(3n) .kc-tt-card,
+  .kc-tt-weekdays > button:nth-child(3n)
+):where(
+  :not([data-fw-ignore]):not([data-fw-ignore] *)
+  :not([data-slot="dialog-content"]):not([data-slot="dialog-content"] *)
+  :not([data-slot="drawer-content"]):not([data-slot="drawer-content"] *)
+  :not(.kc-sleep-screen):not(.kc-sleep-screen *)
+  :not(:has([data-slot="dialog-content"])):not(:has([data-slot="drawer-content"])):not(:has([data-schedule-grid]))
+) {
+  transform-origin: center bottom;
+  transform: translate3d(0, var(--fw-bt-c), 0) scale(var(--fw-bx-c), var(--fw-by-c)) rotate(var(--fw-br-c));
+  will-change: transform;
+}
+
+/* Melody-reactive standalone text & schedule weekday/period labels (grid hairlines & dividers stay crisp and unbroken) */
+:root[data-fw-active="true"] :where(
+  h1,
+  h2,
+  h3,
+  h4,
+  [data-shell-main] p,
+  [data-shell-main] strong,
+  [data-shell-main] time,
+  [data-schedule-grid] > div:not([data-schedule-section]) > span,
+  header p,
+  header time,
+  .kc-service > span:last-child,
+  .kc-academic-services button > span:last-child,
+  .kc-quote blockquote,
+  .kc-quote figcaption,
+  .kc-row > span:not(.kc-tile):not(.kc-colored-service-icon),
+  .kc-profile-name strong,
+  .kc-academic-filters strong
+):where(
+  :not([data-fw-ignore]):not([data-fw-ignore] *)
+  :not([data-slot="dialog-content"]):not([data-slot="dialog-content"] *)
+  :not([data-slot="drawer-content"]):not([data-slot="drawer-content"] *)
+  :not(.kc-sleep-screen):not(.kc-sleep-screen *)
+) {
+  transform-origin: center bottom;
+  transform: translate3d(0, var(--fw-tt), 0) scale(var(--fw-tx), var(--fw-ty)) rotate(var(--fw-tr));
+  will-change: transform;
+}
+
+/* Keep left-aligned paragraphs anchored left so elastic scaling never clips the first character */
+:root[data-fw-active="true"] [data-shell-main] p:not([data-fw-ignore]) {
+  transform-origin: left bottom;
+}
+
+/* Elevate bouncing schedule course/exam blocks above grid lines and prevent 3D clipping */
+:root[data-fw-active="true"] [data-schedule-grid] > button {
+  position: relative;
+  z-index: 20;
+}
+:root[data-fw-active="true"][data-fw-spin="true"] :where([data-schedule-grid], .kc-tt-slot) {
+  overflow: visible;
+}
+
+/* When optional 3D spin mode is ON, apply stereo perspective X/Y-axis 3D rotation around center */
+:root[data-fw-active="true"][data-fw-spin="true"] :where(
+  [data-slot="card"],
+  [data-slot="badge"],
+  [data-slot="alert"],
+  [data-slot="avatar"],
+  [data-slot="tabs-trigger"],
+  [data-slot="toggle-group-item"],
+  [data-slot="accordion-item"],
+  [data-slot="progress"],
+  [data-slot="switch"],
+  [data-slot="grouped-list-icon"],
+  [data-schedule-grid] > button,
+  [data-shell-main] :is([data-slot="button"], button:not([data-schedule-section]), a[href]),
+  header :is(button, a, [data-slot="button"], [data-slot="badge"]),
+  .kc-head :is(button, a),
+  .kc-bar :is(button, a),
+  .kc-tt-bar :is(button, a),
+  nav > :is(a, button),
+  .kc-tile,
+  .kc-quote-compact,
+  .kc-profile-status,
+  .kc-profile-group > div,
+  .kc-academic-services,
+  .kc-academic-announcement,
+  .kc-academic-agenda,
+  .kc-academic-id-card,
+  .kc-academic-tile-icon,
+  .kc-profile-status-art,
+  .kc-profile-name > span,
+  .kc-academic-avatar,
+  .kc-tt-card,
+  .kc-tt-day-row,
+  .kc-tt-detail-glass,
+  .kc-tt-weekdays button,
+  .kc-tt-segments,
+  .kc-search,
+  .kc-chips button
+):where(
+  :not([data-fw-ignore]):not([data-fw-ignore] *)
+  :not([data-slot="dialog-content"]):not([data-slot="dialog-content"] *)
+  :not([data-slot="drawer-content"]):not([data-slot="drawer-content"] *)
+  :not(.kc-sleep-screen):not(.kc-sleep-screen *)
+  :not(:has([data-slot="dialog-content"])):not(:has([data-slot="drawer-content"])):not(:has([data-schedule-grid]))
+) {
+  transform-origin: center center;
+  backface-visibility: visible;
+  transform: perspective(960px) translate3d(0, var(--fw-bt-a), 0) rotateX(var(--fw-rx-a)) rotateY(var(--fw-ry-a)) scale(var(--fw-bx-a), var(--fw-by-a)) rotate(var(--fw-br-a));
+}
+
+:root[data-fw-active="true"][data-fw-spin="true"] :where(
+  [data-schedule-grid] > button:nth-of-type(3n + 2),
+  [data-slot="card"]:nth-of-type(3n + 2),
+  [data-slot="card-content"] > :nth-child(3n + 2) [data-slot="grouped-list-icon"],
+  [data-slot="tabs-trigger"]:nth-child(3n + 2),
+  [data-slot="toggle-group-item"]:nth-child(3n + 2),
+  header :is(button, a):nth-of-type(3n + 2),
+  nav > :is(a, button):nth-child(3n + 2),
+  .kc-shortcuts > :nth-child(3n + 2) .kc-tile,
+  .kc-grid > :nth-child(3n + 2) .kc-tile,
+  .kc-academic-services > :nth-child(3n + 2) .kc-academic-tile-icon,
+  .kc-chips > button:nth-child(3n + 2),
+  .kc-tt-slot:nth-child(3n + 2) .kc-tt-card,
+  .kc-tt-weekdays > button:nth-child(3n + 2)
+):where(
+  :not([data-fw-ignore]):not([data-fw-ignore] *)
+  :not([data-slot="dialog-content"]):not([data-slot="dialog-content"] *)
+  :not([data-slot="drawer-content"]):not([data-slot="drawer-content"] *)
+  :not(.kc-sleep-screen):not(.kc-sleep-screen *)
+  :not(:has([data-slot="dialog-content"])):not(:has([data-slot="drawer-content"])):not(:has([data-schedule-grid]))
+) {
+  transform-origin: center center;
+  backface-visibility: visible;
+  transform: perspective(960px) translate3d(0, var(--fw-bt-b), 0) rotateX(var(--fw-rx-b)) rotateY(var(--fw-ry-b)) scale(var(--fw-bx-b), var(--fw-by-b)) rotate(var(--fw-br-b));
+}
+
+:root[data-fw-active="true"][data-fw-spin="true"] :where(
+  [data-schedule-grid] > button:nth-of-type(3n),
+  [data-slot="card"]:nth-of-type(3n),
+  [data-slot="card-content"] > :nth-child(3n) [data-slot="grouped-list-icon"],
+  [data-slot="tabs-trigger"]:nth-child(3n),
+  [data-slot="toggle-group-item"]:nth-child(3n),
+  header :is(button, a):nth-of-type(3n),
+  nav > :is(a, button):nth-of-type(3n),
+  .kc-shortcuts > :nth-child(3n) .kc-tile,
+  .kc-grid > :nth-child(3n) .kc-tile,
+  .kc-academic-services > :nth-child(3n) .kc-academic-tile-icon,
+  .kc-chips > button:nth-child(3n),
+  .kc-tt-slot:nth-child(3n) .kc-tt-card,
+  .kc-tt-weekdays > button:nth-child(3n)
+):where(
+  :not([data-fw-ignore]):not([data-fw-ignore] *)
+  :not([data-slot="dialog-content"]):not([data-slot="dialog-content"] *)
+  :not([data-slot="drawer-content"]):not([data-slot="drawer-content"] *)
+  :not(.kc-sleep-screen):not(.kc-sleep-screen *)
+  :not(:has([data-slot="dialog-content"])):not(:has([data-slot="drawer-content"])):not(:has([data-schedule-grid]))
+) {
+  transform-origin: center center;
+  backface-visibility: visible;
+  transform: perspective(960px) translate3d(0, var(--fw-bt-c), 0) rotateX(var(--fw-rx-c)) rotateY(var(--fw-ry-c)) scale(var(--fw-bx-c), var(--fw-by-c)) rotate(var(--fw-br-c));
+}
+
+:root[data-fw-active="true"][data-fw-spin="true"] :where(
+  h1,
+  h2,
+  h3,
+  h4,
+  [data-shell-main] strong,
+  [data-shell-main] time,
+  header p,
+  header time
+):where(
+  :not([data-fw-ignore]):not([data-fw-ignore] *)
+  :not([data-slot="dialog-content"]):not([data-slot="dialog-content"] *)
+  :not([data-slot="drawer-content"]):not([data-slot="drawer-content"] *)
+  :not(.kc-sleep-screen):not(.kc-sleep-screen *)
+) {
+  transform-origin: center center;
+  backface-visibility: visible;
+  transform: perspective(960px) translate3d(0, var(--fw-tt), 0) rotateX(var(--fw-trx)) rotateY(var(--fw-try)) scale(var(--fw-tx), var(--fw-ty)) rotate(var(--fw-tr));
+}
+
+/* Keep text & inner controls tightly glued to their parent bouncing box without using !important or touching dialogs */
+:root[data-fw-active="true"] :where(
+  [data-slot="card"],
+  [data-slot="alert"],
+  [data-slot="badge"],
+  [data-schedule-grid] > button,
+  [data-shell-main] :is([data-slot="button"], button:not([data-schedule-section]), a[href]),
+  header :is(button, a, [data-slot="button"], [data-slot="badge"]),
+  nav > :is(a, button),
+  .kc-tile,
+  .kc-quote-compact,
+  .kc-profile-status,
+  .kc-profile-group > div,
+  .kc-academic-announcement,
+  .kc-academic-agenda,
+  .kc-academic-id-card,
+  .kc-tt-card,
+  .kc-tt-day-row,
+  .kc-tt-detail-glass
+):where(
+  :not([data-slot="dialog-content"]):not([data-slot="dialog-content"] *)
+  :not([data-slot="drawer-content"]):not([data-slot="drawer-content"] *)
+  :not(:has([data-slot="dialog-content"])):not(:has([data-slot="drawer-content"])):not(:has([data-schedule-grid]))
+) :where(
+  h1,
+  h2,
+  h3,
+  h4,
+  p,
+  strong,
+  time,
+  span,
+  [data-slot="card-title"],
+  [data-slot="card-description"],
+  [data-slot="button"],
+  [data-slot="badge"],
+  [data-slot="switch"],
+  [data-slot="progress"],
+  [data-slot="avatar"],
+  [data-slot="grouped-list-icon"],
+  button,
+  a
+),
+:root[data-fw-active="true"][data-fw-spin="true"] :where(
+  [data-slot="card"],
+  [data-slot="alert"],
+  [data-slot="badge"],
+  [data-schedule-grid] > button,
+  [data-shell-main] :is([data-slot="button"], button:not([data-schedule-section]), a[href]),
+  header :is(button, a, [data-slot="button"], [data-slot="badge"]),
+  nav > :is(a, button),
+  .kc-tile,
+  .kc-quote-compact,
+  .kc-profile-status,
+  .kc-profile-group > div,
+  .kc-academic-announcement,
+  .kc-academic-agenda,
+  .kc-academic-id-card,
+  .kc-tt-card,
+  .kc-tt-day-row,
+  .kc-tt-detail-glass
+):where(
+  :not([data-slot="dialog-content"]):not([data-slot="dialog-content"] *)
+  :not([data-slot="drawer-content"]):not([data-slot="drawer-content"] *)
+  :not(:has([data-slot="dialog-content"])):not(:has([data-slot="drawer-content"])):not(:has([data-schedule-grid]))
+) :where(
+  h1,
+  h2,
+  h3,
+  h4,
+  p,
+  strong,
+  time,
+  span,
+  [data-slot="card-title"],
+  [data-slot="card-description"],
+  [data-slot="button"],
+  [data-slot="badge"],
+  [data-slot="switch"],
+  [data-slot="progress"],
+  [data-slot="avatar"],
+  [data-slot="grouped-list-icon"],
+  button,
+  a
+) {
+  transform: none;
+}
+
+/* Keep plugin's own settings UI & form controls steady without clobbering host dialogs/drawers */
+:root[data-fw-active="true"] :where([data-fw-ignore], [data-fw-ignore] *, input, textarea, select),
+:root[data-fw-active="true"][data-fw-spin="true"] :where([data-fw-ignore], [data-fw-ignore] *, input, textarea, select) {
+  transform: none;
+}
+
+/* Compact header quick-toggle button (inherits current shell/theme colors) */
+.fw-header-btn {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+.fw-header-btn:active {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.fw-header-btn[data-sound="on"] {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.fw-header-btn[data-active="off"] {
+  opacity: 0.55;
+}
+
+/* Settings panel — inherits Orahako & custom theme tokens automatically */
+.fw-settings {
+  display: grid;
+  gap: 16px;
+  font-size: 14px;
+}
+.fw-settings-card {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 14px;
+  background: var(--card, var(--background, #fff));
+  color: var(--card-foreground, var(--foreground, inherit));
+}
+.fw-settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+.fw-settings-row > span {
+  display: grid;
+  gap: 2px;
+}
+.fw-settings-row strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.fw-settings-row small {
+  font-size: 12.5px;
+  color: var(--muted-foreground, #6b7280);
+}
+.fw-switch {
+  inline-size: 20px;
+  block-size: 20px;
+  accent-color: var(--primary, #394fdd);
+  cursor: pointer;
+  flex: none;
+}
+.fw-intensity-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.fw-intensity-btn {
+  min-block-size: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 10px;
+  background: var(--muted, #f4f5f8);
+  color: var(--foreground, inherit);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.fw-intensity-btn[aria-pressed="true"] {
+  border-color: var(--primary, #394fdd);
+  background: color-mix(in srgb, var(--primary, #394fdd) 14%, var(--background, #fff));
+  color: var(--primary, #394fdd);
+  font-weight: 600;
+}
+.fw-volume {
+  display: grid;
+  gap: 6px;
+}
+.fw-volume > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13.5px;
+}
+.fw-volume input[type="range"] {
+  inline-size: 100%;
+  accent-color: var(--primary, #394fdd);
+}
+.fw-reset-btn {
+  justify-self: start;
+  min-block-size: 38px;
+  padding: 6px 14px;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--foreground, inherit);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.fw-reset-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.fw-card-head {
+  display: grid;
+  gap: 2px;
+}
+.fw-card-head strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.fw-card-head small {
+  font-size: 12.5px;
+  color: var(--muted-foreground, #6b7280);
+}
+.fw-track-list {
+  display: grid;
+  gap: 8px;
+}
+.fw-track-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+.fw-track-item {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 10px;
+  background: var(--muted, #f4f5f8);
+  color: var(--foreground, inherit);
+  text-align: left;
+  cursor: pointer;
+}
+.fw-track-item[aria-checked="true"] {
+  border-color: var(--primary, #394fdd);
+  background: color-mix(in srgb, var(--primary, #394fdd) 12%, var(--background, #fff));
+  color: var(--primary, #394fdd);
+}
+.fw-track-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.fw-track-info strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-track-info small {
+  font-size: 11.5px;
+  color: var(--muted-foreground, #6b7280);
+}
+.fw-track-del {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 40px;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted-foreground, #6b7280);
+  cursor: pointer;
+}
+.fw-import-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-block-size: 40px;
+  padding: 8px 14px;
+  border: 1px dashed var(--border, #d1d5db);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--foreground, inherit);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.fw-download-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.fw-url-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-block-size: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 10px;
+  background: var(--background, #fff);
+  color: var(--foreground, inherit);
+  font: inherit;
+  font-size: 13px;
+}
+.fw-download-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 38px;
+  padding: 6px 12px;
+  border: 1px solid var(--primary, #394fdd);
+  border-radius: 10px;
+  background: var(--primary, #394fdd);
+  color: var(--primary-foreground, #fff);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.fw-download-btn:disabled,
+.fw-import-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.fw-notice {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--primary, #394fdd);
+}
+.fw-notice[data-kind="err"] {
+  color: var(--destructive, #dc2626);
+}

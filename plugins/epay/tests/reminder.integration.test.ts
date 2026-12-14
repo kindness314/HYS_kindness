@@ -563,4 +563,27 @@ describe("production unpaid-fee reminder", () => {
     await flush()
     expect(pending).toHaveBeenCalledTimes(2)
   })
+
+  it("gracefully falls back when host native.onForeground throws synchronously", async () => {
+    const doc = new TestDocument()
+    vi.stubGlobal("document", doc)
+    vi.stubGlobal("window", new EventTarget())
+    const throwingOnForeground = vi.fn(() => {
+      throw new TypeError("g.onStateChange(...).then is not a function")
+    })
+    const pending = vi.fn(() => Promise.resolve(unpaid)).mockResolvedValueOnce("<html>no fee table</html>")
+
+    const app = await mount({ pending, native: { isNative: true, onForeground: throwingOnForeground } })
+    await flush()
+    expect(throwingOnForeground).toHaveBeenCalledOnce()
+    expect(pending).toHaveBeenCalledTimes(1)
+
+    doc.setVisibility("hidden")
+    await flush()
+    doc.setVisibility("visible")
+    await flush()
+    expect(pending).toHaveBeenCalledTimes(2)
+    expect(app.showToast).toHaveBeenCalledOnce()
+    app.dispose()
+  })
 })

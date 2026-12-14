@@ -66,8 +66,8 @@ function resolvePlatformRuntime(nativeService?: PluginNativeService) {
   const nativeOnForeground = typeof nativeService?.onForeground === "function"
     ? (listener: () => void) => nativeService.onForeground(listener)
     : undefined
-  const appLifecycle = !nativeOnForeground && isNative && legacyNative ? legacy?.Plugins?.App : undefined
-  return { isNative, persistCooldowns, nativeOnForeground, appLifecycle }
+  const legacyAppLifecycle = isNative && legacyNative ? legacy?.Plugins?.App : undefined
+  return { isNative, persistCooldowns, nativeOnForeground, legacyAppLifecycle }
 }
 
 export type {
@@ -95,7 +95,7 @@ export const epayPlugin = definePlugin({
     const translate = i18n.translator(epayDictionary)
 
     let disposed = false
-    const { persistCooldowns, nativeOnForeground, appLifecycle } = resolvePlatformRuntime(native)
+    const { persistCooldowns, nativeOnForeground, legacyAppLifecycle } = resolvePlatformRuntime(native)
     const unregisterPolicy = query.registerPolicy(EPAY_QUERY_FEATURE, { ttl: 60 * 60 * 1000, persist: false })
     ctx.effect(() => unregisterPolicy)
     const { settings: settingsStore, cooldowns, retryHydration } = createEpayReminderStores(
@@ -172,7 +172,10 @@ export const epayPlugin = definePlugin({
 
     const documentRef = typeof document === "undefined" ? undefined : document
     const windowRef = typeof window === "undefined" ? undefined : window
-    let nativeActive: boolean | undefined = appLifecycle ? undefined : true
+    let unsubNativeForeground: (() => void) | undefined
+    let nativeForegroundReady = false
+    let appLifecycle = legacyAppLifecycle
+    let nativeActive: boolean | undefined = !nativeOnForeground && appLifecycle ? undefined : true
     let nativeListener: AppStateListener | undefined
     const isForeground = () => documentRef?.visibilityState === "visible" && nativeActive === true
 
@@ -208,11 +211,22 @@ export const epayPlugin = definePlugin({
     const unsubProvider = provider.state.subscribe(sync)
     const unsubHydration = settingsStore.hydrated.subscribe(sync)
     const unsubSettings = settingsStore.source.subscribe(sync)
-    const unsubNativeForeground = nativeOnForeground?.(() => {
-      if (disposed) return
-      if (isForeground()) retryHydration()
-      void reminder.sync({ foreground: true })
-    })
+    if (nativeOnForeground) {
+      try {
+        unsubNativeForeground = nativeOnForeground(() => {
+          if (disposed) return
+          if (isForeground()) retryHydration()
+          void reminder.sync({ foreground: true })
+        })
+        nativeForegroundReady = true
+        appLifecycle = undefined
+      } catch {
+        // Some host canary builds throw inside native.onForeground; gracefully fall back.
+        nativeForegroundReady = false
+        if (appLifecycle) nativeActive = undefined
+      }
+    }
+    void nativeForegroundReady
     let readingNativeState = false
     async function ensureNativeState() {
       if (!appLifecycle || disposed || readingNativeState || (nativeListener && nativeActive !== undefined)) return
@@ -261,7 +275,11 @@ export const epayPlugin = definePlugin({
       unsubProvider()
       unsubHydration()
       unsubSettings()
-      unsubNativeForeground?.()
+      try {
+        unsubNativeForeground?.()
+      } catch {
+        // Ignore host unsubscribe errors during disposal
+      }
       documentRef?.removeEventListener("visibilitychange", onVisibilityChange)
       if (hasWindowEvents && typeof windowRef?.removeEventListener === "function") {
         windowRef.removeEventListener("pageshow", syncForeground)
